@@ -19,8 +19,36 @@ exists.
 | `socket_repository` | Socket repository metadata | `organization/repository-slug` |
 | `socket_repository_label` | Label name and complete repository membership | `organization/label-id` |
 
-There are no data sources in this initial scope. Label-scoped policies, newer alert
-policy resources, scans, and source control integrations are outside this scope.
+Matching read-only data sources let you reference existing Socket objects without
+importing them or managing their lifecycle:
+
+| Data source | Lookup arguments | Returned values |
+| --- | --- | --- |
+| `socket_security_policy` | `organization` | Baseline and custom rule overrides |
+| `socket_license_policy` | `organization` | Allow, warn, monitor, and options sets |
+| `socket_repository` | `organization`, `slug` | UUID, name, and repository metadata |
+| `socket_repository_label` | `organization`, `label_id` | Label name and repository UUID membership |
+
+```hcl
+data "socket_repository" "existing" {
+  organization = "example-org"
+  slug         = "payments-api"
+}
+
+output "existing_repository_id" {
+  value = data.socket_repository.existing.id
+}
+```
+
+Data sources issue GET requests only, including during apply and destroy. Missing
+objects or incompatible policies fail the lookup; they are never created or
+changed. License lookups require a configured policy. Read-only tokens need the
+corresponding `security-policy:read`, `license-policy:read`, `repo:list`, or
+`repo-label:list` scope. See [data-source examples](examples/data-sources) and
+[reference documentation](docs/index.md#data-sources).
+
+Label-scoped policies, newer alert policy resources, scans, and source control
+integrations are outside this scope.
 
 ## Example
 
@@ -207,7 +235,9 @@ Once preflight succeeds, it:
 
 1. Creates all four resources with unique `tfacc-` repository and label names.
 2. Checks each resource independently through real Socket GETs and verifies an
-   empty Terraform plan, including license class/PURL round-trips.
+   empty Terraform plan, including license class/PURL round-trips. Separate
+   configurations exercise all four data sources against existing objects before
+   and after updates; destroying those lookup states preserves the objects.
 3. Updates policies and repository metadata, removes a security override and
    license entries, and disassociates label membership.
 4. Changes all four objects through the REST API and verifies Terraform detects
@@ -250,8 +280,9 @@ organization and one writer are required. A passed mock rehearsal does not count
 as a live acceptance result.
 
 The live suite passed on December 16, 2026 in a disposable Socket organization,
-including class/PURL round-trips, baseline changes, repository renames, drift
-repair, imports, deletion, and verified restoration of both original policies.
+including class/PURL round-trips, baseline changes, repository renames, all four
+data sources before/after updates, drift repair, imports, deletion, and verified
+restoration of both original policies.
 This validates the API generation exercised by that organization; rerun acceptance
 when changing the adapter or targeting a different policy API generation.
 

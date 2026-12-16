@@ -263,6 +263,20 @@ resource "socket_repository_label" "test" {{
             assert state.labels[label_id]["repository_ids"] == [state.repos["api"]["id"]]
             print("PASS: create all four resources and get an empty plan")
 
+            from acceptance import SocketAPI, Terraform, verify_data_sources
+            api = SocketAPI("integration-test-token", "test-org", f"http://127.0.0.1:{server.server_port}/v0")
+            event_count = len(state.events)
+            lookups = verify_data_sources(api, Terraform(work, api.token), work, "readonly")
+            # Missing objects must fail a lookup instead of being created or
+            # silently disappearing from data-source state.
+            lookup_config = json.loads((lookups / "main.tf.json").read_text())
+            lookup_config["data"]["socket_repository"]["current"]["slug"] = "missing-repository"
+            (lookups / "main.tf.json").write_text(json.dumps(lookup_config))
+            output = Terraform(lookups, api.token).run("plan", "-no-color", expected=1)
+            assert "Unable to read repository" in output and "HTTP 404" in output
+            assert all(method == "GET" for method, _, _ in state.events[event_count:])
+            print("PASS: data-source-only apply/plan/destroy and missing lookups issue GET requests only")
+
             # Invalid rule names must fail without issuing any POSTs, including reset.
             config(invalid=True)
             event_count = len(state.events)

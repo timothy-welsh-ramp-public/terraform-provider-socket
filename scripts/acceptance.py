@@ -304,6 +304,36 @@ def cleanup_resources(api, prefix):
     return errors
 
 
+def verify_data_sources(api, terraform, directory, phase):
+    # A separate configuration contains no managed resources, so these lookups
+    # cannot take ownership of the policies or other objects under test.
+    resources = json.loads(terraform.run("show", "-json"))["values"]["root_module"]["resources"]
+    expected = {resource["type"]: resource["values"] for resource in resources if resource["mode"] == "managed"}
+    lookups = Path(directory) / ("lookups-" + phase)
+    lookups.mkdir(mode=0o700)
+    config = {"terraform": {"required_providers": {"socket": {"source": "timothy-welsh-ramp-public/socket"}}},
+              "provider": {"socket": {"base_url": api.base_url}}, "data": {}, "output": {"observed": {"value": {}}}}
+    for kind in ("socket_security_policy", "socket_license_policy", "socket_repository", "socket_repository_label"):
+        lookup = {"organization": api.organization}
+        if kind == "socket_repository":
+            lookup["slug"] = expected[kind]["slug"]
+        if kind == "socket_repository_label":
+            lookup["label_id"] = expected[kind]["id"]
+        config["data"][kind] = {"current": lookup}
+        config["output"]["observed"]["value"][kind] = "${data." + kind + ".current}"
+    save_private(lookups / "main.tf.json", config)
+    reader = Terraform(lookups, api.token)
+    reader.run("validate", "-no-color")
+    reader.run("apply", "-auto-approve", "-no-color")
+    reader.run("plan", "-detailed-exitcode", "-no-color")
+    observed = json.loads(reader.run("output", "-json"))["observed"]["value"]
+    observed["socket_repository_label"].pop("label_id")
+    require(observed == expected, "Data-source lookups did not match the independently verified resources")
+    reader.run("destroy", "-auto-approve", "-no-color")
+    print("PASS: all four data sources read existing objects (" + phase + ")", flush=True)
+    return lookups
+
+
 def exercise(api, terraform, directory, prefix):
     write_configuration(directory, api, prefix)
     terraform.run("validate", "-no-color")
@@ -311,12 +341,14 @@ def exercise(api, terraform, directory, prefix):
     terraform.run("plan", "-detailed-exitcode", "-no-color")
     repo_id, label_id = verify(api, prefix, False)
     print("PASS: create all four resources and verify them through Socket GET", flush=True)
+    verify_data_sources(api, terraform, directory, "created")
 
     write_configuration(directory, api, prefix, updated=True)
     terraform.run("apply", "-auto-approve", "-no-color")
     terraform.run("plan", "-detailed-exitcode", "-no-color")
     require(verify(api, prefix, True) == (repo_id, label_id), "Updates unexpectedly replaced a repository or label")
     print("PASS: rule/license removal, repository update, and label disassociation converge", flush=True)
+    verify_data_sources(api, terraform, directory, "updated")
 
     api.request("POST", "/settings/security-policy?custom_rules_only=true", {"policyRules": {"criticalCVE": {"action": "ignore"}}})
     drifted = desired_values(True)["license"]

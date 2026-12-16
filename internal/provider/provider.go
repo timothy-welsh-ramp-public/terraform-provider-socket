@@ -60,8 +60,16 @@ func (p *socketProvider) Configure(ctx context.Context, req provider.ConfigureRe
 	}
 	data := &services{client: client, policies: socket.NewLegacyPolicies(client)}
 	resp.ResourceData = data
+	resp.DataSourceData = data
 }
 func (p *socketProvider) Resources(context.Context) []func() resource.Resource {
 	return []func() resource.Resource{func() resource.Resource { return &securityPolicyResource{} }, func() resource.Resource { return &licensePolicyResource{} }, func() resource.Resource { return &repositoryResource{} }, func() resource.Resource { return &labelResource{} }}
 }
-func (p *socketProvider) DataSources(context.Context) []func() datasource.DataSource { return nil }
+func (p *socketProvider) DataSources(context.Context) []func() datasource.DataSource {
+	return []func() datasource.DataSource{
+		func() datasource.DataSource { return &securityPolicyDataSource{} },
+		func() datasource.DataSource { return &licensePolicyDataSource{} },
+		func() datasource.DataSource { return &repositoryDataSource{} },
+		func() datasource.DataSource { return &labelDataSource{} },
+	}
+}

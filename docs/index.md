@@ -37,3 +37,10 @@ provider "socket" {}
 - [socket_license_policy](resources/license_policy.md) — License policy
 - [socket_repository](resources/repository.md) — Repositories
 - [socket_repository_label](resources/repository_label.md) — Repository labels
+
+## Data Sources
+
+- [socket_security_policy](data-sources/security_policy.md) — Security policy
+- [socket_license_policy](data-sources/license_policy.md) — License policy
+- [socket_repository](data-sources/repository.md) — Repositories
+- [socket_repository_label](data-sources/repository_label.md) — Repository labels

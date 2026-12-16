@@ -20,9 +20,15 @@ func TestProviderSchema(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"socket_security_policy", "socket_license_policy", "socket_repository", "socket_repository_label"} {
+		if response.DataSourceSchemas[name] == nil {
+			t.Errorf("missing data source %s", name)
+		}
 		if response.ResourceSchemas[name] == nil {
 			t.Errorf("missing resource %s", name)
 		}
+	}
+	if len(response.DataSourceSchemas) != 4 {
+		t.Fatalf("unexpected data sources %v", response.DataSourceSchemas)
 	}
 	if len(response.ResourceSchemas) != 4 {
 		t.Fatalf("unexpected resources %v", response.ResourceSchemas)

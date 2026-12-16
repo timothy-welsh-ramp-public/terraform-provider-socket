@@ -52,6 +52,9 @@ def main():
     doc += ["## Resources", ""]
     for name, (title, _, _) in RESOURCES.items():
         doc += [f"- [{name}](resources/{name.removeprefix('socket_')}.md) — {title}"]
+    doc += ["", "## Data Sources", ""]
+    for name, (title, _, _) in RESOURCES.items():
+        doc += [f"- [{name}](data-sources/{name.removeprefix('socket_')}.md) — {title}"]
     (ROOT / "docs/index.md").write_text("\n".join(doc) + "\n")
     for name, (title, example_name, import_id) in RESOURCES.items():
         block = provider["resource_schemas"][name]["block"]
@@ -68,6 +71,13 @@ def main():
         doc += fields(block)
         doc += ["## Import", "", "```sh", f"terraform import {name}.{example_name} {import_id}", "```", ""]
         (ROOT / f"docs/resources/{name.removeprefix('socket_')}.md").write_text("\n".join(doc))
+
+    (ROOT / "docs/data-sources").mkdir(exist_ok=True)
+    for name, (title, _, _) in RESOURCES.items():
+        block = provider["data_source_schemas"][name]["block"]
+        doc = ["---", f'page_title: "{name} Data Source - Socket"', f'subcategory: "{title}"', f'description: {json.dumps(block["description"])}', "---", "", f"# {name} (Data Source)", "", block["description"], "", "This data source sends GET requests only. It does not take ownership of the object. Lookup failures, including HTTP 404, stop the plan; use a resource when Terraform should create or manage an object.", "", "## Example", "", "```terraform", (ROOT / f"examples/data-sources/{name}/data-source.tf").read_text().rstrip(), "```", ""]
+        doc += fields(block)
+        (ROOT / f"docs/data-sources/{name.removeprefix('socket_')}.md").write_text("\n".join(doc))
 
 
 if __name__ == "__main__":
