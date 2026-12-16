@@ -121,8 +121,8 @@ as empty policies.
 ## Develop locally
 
 Requirements: Go 1.25 or newer, Terraform 1.0 or newer, Python 3, and Make. The
-integration suite is currently exercised with Terraform 1.12.0. No live Socket
-credentials are needed to run tests.
+integration suite is currently exercised with Terraform 1.12.0. Tests run locally
+with the commands below. No live Socket credentials are needed to run tests.
 
 ```sh
 make build
