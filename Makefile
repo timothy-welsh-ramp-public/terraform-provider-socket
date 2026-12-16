@@ -42,3 +42,17 @@ check:
 
 docs: build
 	python3 scripts/generate_docs.py
+
+# All release operations run locally. Build/sign, verify, and upload are separate.
+.PHONY: release-snapshot release release-verify release-draft
+release-snapshot:
+	python3 scripts/release.py build --snapshot --version "$(VERSION)"
+
+release:
+	python3 scripts/release.py build --version "$(VERSION)" --signing-key "$(GPG_FINGERPRINT)"
+
+release-verify:
+	python3 scripts/release.py verify --version "$(VERSION)" --signing-key "$(GPG_FINGERPRINT)"
+
+release-draft:
+	python3 scripts/release.py draft --version "$(VERSION)" --signing-key "$(GPG_FINGERPRINT)" --notes-file "$(NOTES_FILE)"

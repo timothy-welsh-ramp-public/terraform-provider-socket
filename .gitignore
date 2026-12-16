@@ -22,3 +22,10 @@ __pycache__/
 !.env.example
 !.env.*.example
 /.acceptance/
+
+# Keep release key material outside the repository; ignore common accidental exports.
+/.gnupg/
+/.release/
+*.key
+*.gpg
+*.asc

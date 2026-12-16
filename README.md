@@ -341,6 +341,14 @@ The implementation follows Socket's published contracts, retrieved December 16,
 - [Create repository](https://docs.socket.dev/reference/createorgrepo)
 - [Create repository label](https://docs.socket.dev/reference/createorgrepolabel)
 
-Before a first release, rerun live acceptance against the target API generation,
-choose a project license, and configure signed release artifacts for Registry
-publication.
+## Publish to the Terraform Registry
+
+Follow [RELEASING.md](RELEASING.md) for the local-only community release process.
+`make release-snapshot VERSION=0.1.0` rehearses all six platform packages without
+signing or publishing. The signed path uses `make release`, `make release-verify`,
+and `make release-draft`, followed by manual review and publication in GitHub.
+Release signing requires an RSA primary signing key of at least 4096 bits.
+
+Before the first public release, choose and commit a `LICENSE`, register your GPG
+public key in the Registry, and register the provider after publishing the first
+GitHub release. No release has been published automatically.
