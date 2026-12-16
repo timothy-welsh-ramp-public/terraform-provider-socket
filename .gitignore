@@ -1,0 +1,18 @@
+# Build output
+/bin/
+/dist/
+/terraform-provider-socket
+
+# Terraform working files and secrets
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+.env
+.DS_Store
+/terraform.rc
+__pycache__/
+*.pyc
