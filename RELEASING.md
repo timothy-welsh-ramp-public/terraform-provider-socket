@@ -19,10 +19,9 @@ minimum stronger than 3076 **bits**, not a literal 3076-byte modulus.
 Install Go (the version required by `go.mod`), Python 3.11+, Terraform, GnuPG
 (`gpg` and `gpgconf`), and GitHub CLI (`gh`). GoReleaser is not required.
 
-1. Choose a project license, add its actual text as `LICENSE`, and commit it.
-   No license has been selected automatically. Signed release preparation refuses
-   to proceed without a committed, nonempty `LICENSE` file; it is included in each
-   platform ZIP.
+1. This project uses the [MIT License](LICENSE). Signed release preparation
+   requires a committed, nonempty `LICENSE` file and includes it in each platform
+   ZIP.
 2. Authenticate GitHub CLI as the repository owner:
 
    ```sh

@@ -349,6 +349,11 @@ signing or publishing. The signed path uses `make release`, `make release-verify
 and `make release-draft`, followed by manual review and publication in GitHub.
 Release signing requires an RSA primary signing key of at least 4096 bits.
 
-Before the first public release, choose and commit a `LICENSE`, register your GPG
-public key in the Registry, and register the provider after publishing the first
-GitHub release. No release has been published automatically.
+Before the first public release, register your GPG public key in the Registry,
+then register the provider after publishing the first GitHub release. No release
+has been published automatically.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 Timothy Welsh. Release ZIPs include the license
+text.
