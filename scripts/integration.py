@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the compiled provider through Terraform against a local Socket API.
 
-No Socket token or live account is used. Run `make integration`.
+No Socket token or live account is used. Run `make integration mock`.
 The mock deliberately merges security updates, matching Socket's v0 behavior.
 """
 import copy
@@ -108,6 +108,9 @@ class Handler(BaseHTTPRequestHandler):
             repo = dict(body, id=state.uid("repo"))
             state.repos[repo["slug"]] = repo
             self.send_json(201, repo)
+            return
+        if path == "/repos/labels" and method == "GET":
+            self.send_json(200, {"results": list(state.labels.values()), "nextPage": None})
             return
         if path == "/repos/labels" and method == "POST":
             assert set(body) == {"name"}
@@ -310,6 +313,40 @@ resource "socket_repository_label" "test" {{
             assert (state.security, state.license) == policies
             assert not any(method == "POST" and path.startswith("/settings/") for method, path, _ in state.events[event_count:])
             print("PASS: destroy removes repos/labels and preserves organization policies")
+
+        # Exercise the live runner's exact lifecycle against the simulator too.
+        # The acceptance CLI itself has no endpoint override and uses real Socket.
+        from acceptance import AcceptanceError, SocketAPI, run_acceptance, write_configuration
+        with state.lock:
+            state.security = {"securityPolicyDefault": "high", "securityPolicyRules": {"installScripts": {"action": "ignore"}}}
+            state.license = {"allow": ["MIT"], "warn": ["GPL-3.0-only"], "monitor": [], "options": []}
+            original_policies = copy.deepcopy((state.security, state.license))
+        with tempfile.TemporaryDirectory(prefix="socket-acceptance-rehearsal-") as directory:
+            api = SocketAPI("integration-test-token", "test-org", f"http://127.0.0.1:{server.server_port}/v0")
+            print("Rehearsing acceptance against LOCAL simulator; this is not a live Socket result", flush=True)
+            run_acceptance(api, Path(directory))
+        assert (state.security, state.license) == original_policies
+        assert not state.repos and not state.labels
+        print("PASS: acceptance runner rehearsal restores original policies and removes test resources")
+
+        def fail_after_forgetting_state(api, terraform, directory, prefix):
+            write_configuration(directory, api, prefix)
+            terraform.run("apply", "-auto-approve", "-no-color")
+            terraform.run("state", "rm", "socket_security_policy.test", "socket_license_policy.test", "socket_repository.test", "socket_repository_label.test")
+            raise AcceptanceError("injected failure after state removal")
+
+        with tempfile.TemporaryDirectory(prefix="socket-acceptance-failure-") as directory:
+            try:
+                run_acceptance(api, Path(directory), exercise_fn=fail_after_forgetting_state)
+            except AcceptanceError as error:
+                assert str(error) == "injected failure after state removal", str(error)
+            else:
+                raise AssertionError("acceptance runner swallowed the test failure")
+            manifest = json.loads((Path(directory) / "run.json").read_text())
+            assert manifest["status"] == "failed" and manifest["cleanup_errors"] == []
+        assert (state.security, state.license) == original_policies
+        assert not state.repos and not state.labels
+        print("PASS: failed acceptance rehearsal cleans resources missing from state and restores policies")
     finally:
         server.shutdown()
         server.server_close()

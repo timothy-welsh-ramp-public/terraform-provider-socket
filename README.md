@@ -121,21 +121,118 @@ as empty policies.
 ## Develop locally
 
 Requirements: Go 1.25 or newer, Terraform 1.0 or newer, Python 3, and Make. The
-integration suite is currently exercised with Terraform 1.12.0. Tests run locally
-with the commands below. No live Socket credentials are needed to run tests.
+integration suites are exercised with Terraform 1.12.0. Tests run locally; this
+repository has no GitHub Actions workflows.
 
 ```sh
-make build
-make check
-make integration
+make check                       # Formatting, vet, Go race tests, Python safety tests
+make integration mock            # Terraform CLI against a local API simulator
+make integration acceptance      # Terraform CLI against REAL Socket (explicit opt-in)
 ```
 
-`make integration` runs the real Terraform CLI with the compiled provider against
-a local HTTP server. It verifies create/update/read/import/destroy, drift repair,
-rule and license removal, authoritative label membership, 404 recovery, invalid
-policy validation, and failure after a security reset. Go tests cover HTTP errors,
-context cancellation, redirect rejection, credential redaction, and the policy
-write contract. The simulator is not a substitute for a live API acceptance test.
+`make integration` remains an alias for the mock suite. Select one mode per command;
+combining `mock` and `acceptance` is rejected before any recipes run.
+
+The mock suite needs no Socket credentials. It covers create/update/read/import/
+destroy, drift repair, rule and license removal, authoritative label membership,
+404 recovery, invalid policy validation, and failure after a security reset. It
+also rehearses the acceptance runner against the simulator, including restoring
+saved policies. Go tests cover HTTP errors, cancellation, redirects, credential
+redaction, and policy writes. Python tests cover acceptance opt-in, credential-file
+handling, failure/interrupt restoration, and recovery guards. These checks do not
+establish compatibility with the live Socket API.
+
+### Live acceptance tests
+
+**Use a disposable Socket organization with no concurrent policy writers.** The
+suite temporarily replaces BOTH organization-wide policies, including resetting
+security overrides. Snapshot restoration is best effort; a network outage,
+uncatchable process termination, or API migration can require manual recovery.
+Running on macOS/Linux, the suite uses a local file lock to prevent simultaneous
+acceptance runs from this checkout.
+
+Prepare a local credentials file:
+
+```sh
+cp .env.acceptance.example .env.acceptance
+chmod 600 .env.acceptance
+```
+
+Edit `.env.acceptance` locally:
+
+```dotenv
+SOCKET_API_TOKEN=your-organization-token
+SOCKET_ACCEPTANCE_ORGANIZATION=your-disposable-org
+SOCKET_ACCEPTANCE=1
+```
+
+The file is parsed as data, without shell execution or variable expansion. The
+three variables may also be supplied in the process environment, which takes
+precedence over file values. The runner refuses to start without explicit opt-in,
+a token, and an organization slug; it also rejects a credential file readable by
+other users. Never put real credentials in the committed `.env.acceptance.example`.
+All `.env.*` files are ignored except files ending in `.example`.
+
+Then run:
+
+```sh
+make integration acceptance
+```
+
+The command builds the provider and targets `https://api.socket.dev/v0` directly;
+there is no live CLI endpoint override. It uses the token scopes listed below.
+It does not require a Registry installation or `terraform init`, and never puts
+the token in generated Terraform configuration or command arguments.
+
+Before its first test write, the runner reads both policies, validates that their
+raw values can be restored, and saves private snapshots. If the policy generation
+is incompatible, or the raw license lists are missing/null, it stops before
+mutation rather than guessing defaults. Once preflight succeeds, it:
+
+1. Creates all four resources with unique `tfacc-` repository and label names.
+2. Checks each resource independently through real Socket GETs and verifies an
+   empty Terraform plan, including license class/PURL round-trips.
+3. Updates policies and repository metadata, removes a security override and
+   license entries, and disassociates label membership.
+4. Changes all four objects through the REST API and verifies Terraform detects
+   and repairs the drift.
+5. Imports all four resources and checks the resulting plan is empty.
+6. Destroys the test repository/label, verifies policy destroy preserves settings,
+   and restores and verifies the original organization policies.
+
+Cleanup/restoration is attempted even after a failed assertion, Terraform command,
+or ordinary interrupt. It tries both policies independently and removes uniquely
+named test resources even if their IDs were not recorded in Terraform state. Any
+cleanup or restoration failure makes the run fail.
+
+### Acceptance artifacts and recovery
+
+Each run retains a private directory under ignored `.acceptance/`, containing:
+
+- `policies-before.json`: the original policies (private organization data).
+- `run.json`: organization, unique resource prefix, status, and cleanup errors.
+- Terraform configuration/state and token-redacted command logs for debugging.
+
+The live CLI creates its run directory with mode `0700` and uses a restrictive
+`0077` umask; snapshots and logs are written with mode `0600`. Terraform debug and
+caller CLI overrides are removed from the subprocess environment. Treat the
+entire directory as sensitive, even though it does not intentionally store the
+API token. `.env.acceptance`, `.acceptance/`, state, and plan files are ignored by
+Git. Keep the snapshots until you have verified restoration.
+
+If cleanup was interrupted or failed, use the same organization credentials and
+restore the recorded run:
+
+```sh
+python3 scripts/acceptance.py --restore .acceptance/RUN_DIRECTORY
+```
+
+Recovery verifies the recorded organization/API before writing, removes that
+run's uniquely named test resources, and attempts both policy restorations. This
+can overwrite policy changes made since the snapshot, which is why a disposable
+organization and one writer are required. A passed mock rehearsal does not count
+as a live acceptance result; the first live run remains pending until credentials
+are provided.
 
 For development with a Socket organization, create a local CLI config at the
 repository root (ignored by Git):

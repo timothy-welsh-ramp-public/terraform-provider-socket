@@ -16,3 +16,9 @@ crash.log
 /terraform.rc
 __pycache__/
 *.pyc
+
+# Local acceptance credentials and private policy/state recovery files
+.env.*
+!.env.example
+!.env.*.example
+/.acceptance/
