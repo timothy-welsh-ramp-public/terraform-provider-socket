@@ -7,9 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/timothy-welsh-ramp-public/terraform-provider-socket/internal/socket"
@@ -35,7 +33,7 @@ func (*repositoryResource) Metadata(_ context.Context, req resource.MetadataRequ
 func (*repositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	attrs := map[string]schema.Attribute{
 		"id": idAttribute(), "organization": organizationAttribute(),
-		"slug":       schema.StringAttribute{Required: true, Description: "Immutable Socket repository slug, independent of its display name.", Validators: identifierValidators(), PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()}},
+		"slug":       schema.StringAttribute{Computed: true, Description: "Current Socket repository slug, derived from the name. Socket changes this value when the repository is renamed."},
 		"name":       schema.StringAttribute{Required: true, Description: "Repository display name.", Validators: []validator.String{stringvalidator.LengthAtLeast(1)}},
 		"visibility": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("private"), Description: "Repository visibility: private or public.", Validators: []validator.String{stringvalidator.OneOf("private", "public")}},
 		"archived":   schema.BoolAttribute{Optional: true, Computed: true, Default: booldefault.StaticBool(false), Description: "Whether the repository is archived."},
@@ -49,7 +47,7 @@ func (*repositoryResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 }
 func (m *repositoryModel) api() socket.Repository {
 	description, homepage, branch := m.Description.ValueString(), m.Homepage.ValueString(), m.DefaultBranch.ValueString()
-	return socket.Repository{Slug: m.Slug.ValueString(), Name: m.Name.ValueString(), Description: &description, Homepage: &homepage, Visibility: m.Visibility.ValueString(), Archived: m.Archived.ValueBool(), DefaultBranch: &branch, Workspace: m.Workspace.ValueString()}
+	return socket.Repository{Name: m.Name.ValueString(), Description: &description, Homepage: &homepage, Visibility: m.Visibility.ValueString(), Archived: m.Archived.ValueBool(), DefaultBranch: &branch, Workspace: m.Workspace.ValueString()}
 }
 func valueOrEmpty(p *string) types.String {
 	if p == nil {
@@ -106,7 +104,14 @@ func (r *repositoryResource) Update(ctx context.Context, req resource.UpdateRequ
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	p, err := r.data.client.SaveRepository(ctx, m.Organization.ValueString(), m.Slug.ValueString(), m.api())
+	// The planned computed slug is unknown during a rename. Address the existing
+	// repository using its prior slug, then save the new slug from the response.
+	var before repositoryModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &before)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	p, err := r.data.client.SaveRepository(ctx, m.Organization.ValueString(), before.Slug.ValueString(), m.api())
 	if err != nil {
 		resp.Diagnostics.AddError("Unable to update repository", err.Error())
 		return

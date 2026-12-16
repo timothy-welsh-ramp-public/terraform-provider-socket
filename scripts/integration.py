@@ -7,6 +7,7 @@ The mock deliberately merges security updates, matching Socket's v0 behavior.
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -20,7 +21,7 @@ ADDRESS = "registry.terraform.io/timothy-welsh-ramp-public/socket"
 
 class State:
     def __init__(self):
-        self.security = {"securityPolicyDefault": "default", "securityPolicyRules": {}}
+        self.security = {"securityPolicyDefault": "medium", "securityPolicyRules": {}}
         self.license = {k: [] for k in ("allow", "warn", "monitor", "options")}
         self.repos = {}
         self.labels = {}
@@ -89,7 +90,7 @@ class Handler(BaseHTTPRequestHandler):
                     state.security["securityPolicyRules"] = {}
                 else:
                     if "policyDefault" in body:
-                        state.security["securityPolicyDefault"] = body["policyDefault"]
+                        state.security["securityPolicyDefault"] = "medium" if body["policyDefault"] == "default" else body["policyDefault"]
                     state.security["securityPolicyRules"].update(body.get("policyRules", {}))
             self.send_json(200, state.security)
             return
@@ -112,6 +113,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/repos" and method == "POST":
             assert set(body) <= {"slug", "name", "description", "homepage", "visibility", "archived", "default_branch", "workspace"}
+            body["slug"] = body.get("slug") or re.sub(r"[^a-z0-9_.-]+", "-", body["name"].lower())
             if body["slug"] in state.repos:
                 self.send_json(409, {})
                 return
@@ -161,6 +163,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if method == "POST":
                 assert "id" not in body and "slug" not in body
+                if "name" in body and body["name"] != repo["name"]:
+                    del state.repos[repo["slug"]]
+                    repo["slug"] = re.sub(r"[^a-z0-9_.-]+", "-", body["name"].lower())
+                    state.repos[repo["slug"]] = repo
                 repo.update(body)
             elif method == "DELETE":
                 del state.repos[repo["slug"]]
@@ -225,7 +231,6 @@ resource "socket_license_policy" "test" {{
 }}
 resource "socket_repository" "test" {{
   organization   = "test-org"
-  slug           = "api"
   name           = "{'API renamed' if updated else 'API'}"
   description    = "{'Updated' if updated else ''}"
   archived       = {str(updated).lower()}
@@ -271,15 +276,15 @@ resource "socket_repository_label" "test" {{
             assert state.license["allow"] == ["MIT"] and state.license["warn"] == []
             assert state.labels[label_id]["repository_ids"] == []
             assert state.labels[label_id]["name"] == "critical"
-            assert state.repos["api"]["archived"] is True
+            assert state.repos["api-renamed"]["archived"] is True
             tf("plan", "-detailed-exitcode", "-no-color")
             print("PASS: removed rules, license entries, and label memberships converge")
 
             with state.lock:
                 state.security["securityPolicyRules"]["installScripts"] = {"action": "ignore"}
                 state.license["allow"].append("BSD-3-Clause")
-                state.repos["api"]["description"] = "manual drift"
-                state.labels[label_id]["repository_ids"] = [state.repos["api"]["id"]]
+                state.repos["api-renamed"]["description"] = "manual drift"
+                state.labels[label_id]["repository_ids"] = [state.repos["api-renamed"]["id"]]
             tf("plan", "-detailed-exitcode", "-no-color", expected=2)
             tf("apply", "-auto-approve", "-no-color")
             tf("plan", "-detailed-exitcode", "-no-color")
@@ -288,7 +293,7 @@ resource "socket_repository_label" "test" {{
             for resource, identifier in (
                 ("socket_security_policy.test", "test-org"),
                 ("socket_license_policy.test", "test-org"),
-                ("socket_repository.test", "test-org/api"),
+                ("socket_repository.test", "test-org/api-renamed"),
                 ("socket_repository_label.test", "test-org/" + label_id),
             ):
                 tf("state", "rm", resource)
@@ -341,6 +346,8 @@ resource "socket_repository_label" "test" {{
 
         def fail_after_forgetting_state(api, terraform, directory, prefix):
             write_configuration(directory, api, prefix)
+            terraform.run("apply", "-auto-approve", "-no-color")
+            write_configuration(directory, api, prefix, updated=True)
             terraform.run("apply", "-auto-approve", "-no-color")
             terraform.run("state", "rm", "socket_security_policy.test", "socket_license_policy.test", "socket_repository.test", "socket_repository_label.test")
             raise AcceptanceError("injected failure after state removal")

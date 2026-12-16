@@ -144,7 +144,7 @@ class SocketAPI:
 
 
 def validate_security(policy):
-    require(isinstance(policy, dict) and policy.get("securityPolicyDefault") in ("default", "low", "medium", "high") and isinstance(policy.get("securityPolicyRules"), dict), "Cannot snapshot this security-policy response; check the organization's API generation.")
+    require(isinstance(policy, dict) and policy.get("securityPolicyDefault") in ("low", "medium", "high") and isinstance(policy.get("securityPolicyRules"), dict), "Cannot snapshot this security-policy response; check the organization's API generation.")
     for rule in policy["securityPolicyRules"].values():
         require(isinstance(rule, dict) and rule.get("action") in ("defer", "error", "warn", "monitor", "ignore"), "Cannot snapshot an unrecognized security rule")
 
@@ -222,7 +222,7 @@ class Terraform:
 
 def desired_values(updated):
     return {
-        "security": {"securityPolicyDefault": "low" if updated else "default", "securityPolicyRules": {"criticalCVE": {"action": "warn"}} if updated else {"criticalCVE": {"action": "error"}, "installScripts": {"action": "warn"}}},
+        "security": {"securityPolicyDefault": "low" if updated else "medium", "securityPolicyRules": {"criticalCVE": {"action": "warn"}} if updated else {"criticalCVE": {"action": "error"}, "installScripts": {"action": "warn"}}},
         "license": {"allow": ["MIT"] if updated else ["permissive", "pkg:npm/socket-terraform-acceptance@1.0.0"], "warn": [] if updated else ["GPL-3.0-only"], "monitor": [] if updated else ["AGPL-3.0-only"], "options": ["applyToUnidentified"] if updated else ["toplevelOnly"]},
     }
 
@@ -254,7 +254,6 @@ resource "socket_license_policy" "test" {{
 }}
 resource "socket_repository" "test" {{
   organization = {org}
-  slug = "{prefix}"
   name = "{name}"
   description = "{'updated' if updated else 'created'} by local Terraform acceptance tests"
   archived = {str(updated).lower()}
@@ -272,7 +271,7 @@ def verify(api, prefix, updated):
     desired = desired_values(updated)
     require(security_values(api.security()) == desired["security"], "Live security overrides do not match Terraform configuration")
     require(canonical_license(api.license()) == canonical_license(desired["license"]), "Live license-policy lists do not match configuration (class/PURL round-trip failed)")
-    repo = api.request("GET", "/repos/" + prefix)
+    repo = api.request("GET", "/repos/" + prefix + ("-updated" if updated else ""))
     require(isinstance(repo, dict) and isinstance(repo.get("id"), str) and repo["id"], "Repository has no ID")
     name = prefix + ("-updated" if updated else "")
     require(repo.get("name") == name and repo.get("description") == ("updated" if updated else "created") + " by local Terraform acceptance tests" and repo.get("archived") is updated, "Live repository metadata did not converge")
@@ -292,14 +291,16 @@ def cleanup_resources(api, prefix):
         require(not any(label["name"] in (prefix + "-label", prefix + "-updated-label") for label in api.labels()), "Test label cleanup did not converge")
     except Exception as error:
         errors.append("label cleanup: " + redact(error, api.token))
-    try:
-        repo = api.request("GET", "/repos/" + prefix, missing_ok=True)
-        if repo is not None:
-            require(repo.get("name") in (prefix, prefix + "-updated"), "Refusing to delete a repository with an unexpected name")
-            api.request("DELETE", "/repos/" + prefix, missing_ok=True)
-        require(api.request("GET", "/repos/" + prefix, missing_ok=True) is None, "Test repository cleanup did not converge")
-    except Exception as error:
-        errors.append("repository cleanup: " + redact(error, api.token))
+    # A rename changes the remote slug, even if Terraform failed before saving it.
+    for slug in (prefix, prefix + "-updated"):
+        try:
+            repo = api.request("GET", "/repos/" + slug, missing_ok=True)
+            if repo is not None:
+                require(repo.get("name") in (prefix, prefix + "-updated"), "Refusing to delete a repository with an unexpected name")
+                api.request("DELETE", "/repos/" + slug, missing_ok=True)
+            require(api.request("GET", "/repos/" + slug, missing_ok=True) is None, "Test repository cleanup did not converge")
+        except Exception as error:
+            errors.append("repository cleanup: " + redact(error, api.token))
     return errors
 
 
@@ -321,7 +322,7 @@ def exercise(api, terraform, directory, prefix):
     drifted = desired_values(True)["license"]
     drifted["allow"].append("BSD-3-Clause")
     api.request("POST", "/settings/license-policy?merge_update=false", drifted)
-    api.request("POST", "/repos/" + prefix, {"description": "acceptance drift"})
+    api.request("POST", "/repos/" + prefix + "-updated", {"description": "acceptance drift"})
     api.request("POST", "/repos/labels/" + quote(label_id, safe="") + "/associate", {"repository_id": repo_id})
     terraform.run("plan", "-detailed-exitcode", "-no-color", expected=2)
     terraform.run("apply", "-auto-approve", "-no-color")
@@ -332,7 +333,7 @@ def exercise(api, terraform, directory, prefix):
     for resource, identifier in (
         ("socket_security_policy.test", api.organization),
         ("socket_license_policy.test", api.organization),
-        ("socket_repository.test", api.organization + "/" + prefix),
+        ("socket_repository.test", api.organization + "/" + prefix + "-updated"),
         ("socket_repository_label.test", api.organization + "/" + label_id),
     ):
         terraform.run("state", "rm", resource)
@@ -341,7 +342,7 @@ def exercise(api, terraform, directory, prefix):
     print("PASS: import all four resources with an empty plan", flush=True)
 
     terraform.run("destroy", "-auto-approve", "-no-color")
-    require(api.request("GET", "/repos/" + prefix, missing_ok=True) is None, "Terraform destroy left the test repository")
+    require(all(api.request("GET", "/repos/" + slug, missing_ok=True) is None for slug in (prefix, prefix + "-updated")), "Terraform destroy left the test repository")
     require(api.request("GET", "/repos/labels/" + quote(label_id, safe=""), missing_ok=True) is None, "Terraform destroy left the test label")
     require(security_values(api.security()) == desired_values(True)["security"], "Policy destroy changed the live security policy")
     require(canonical_license(api.license()) == canonical_license(desired_values(True)["license"]), "Policy destroy changed the live license policy")
@@ -354,7 +355,7 @@ def run_acceptance(api, directory, prefix=None, exercise_fn=exercise):
     require(re.fullmatch(r"tfacc-[0-9a-f]{12}", prefix), "Invalid test resource prefix")
     snapshots = {"security": api.security(), "license": api.license()}
     # Preflight every discovery route used for cleanup before changing policy.
-    require(api.request("GET", "/repos/" + prefix, missing_ok=True) is None, "Test repository already exists")
+    require(all(api.request("GET", "/repos/" + slug, missing_ok=True) is None for slug in (prefix, prefix + "-updated")), "Test repository already exists")
     require(not any(label["name"] in (prefix + "-label", prefix + "-updated-label") for label in api.labels()), "Test label already exists")
     save_private(directory / "policies-before.json", snapshots)
     manifest = {"organization": api.organization, "base_url": api.base_url, "prefix": prefix, "status": "running"}

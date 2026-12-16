@@ -29,7 +29,7 @@ func (*securityPolicyResource) Metadata(_ context.Context, req resource.Metadata
 func (*securityPolicyResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{Description: "Authoritatively manages all custom security policy rules for one organization. Writes reset overrides before applying the desired rules; these requests are not atomic. Destroy leaves the live policy in place.", Attributes: map[string]schema.Attribute{
 		"id": idAttribute(), "organization": organizationAttribute(),
-		"default": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("default"), Description: "Baseline policy: default, low, medium, or high.", Validators: []validator.String{stringvalidator.OneOf("default", "low", "medium", "high")}},
+		"default": schema.StringAttribute{Optional: true, Computed: true, Default: stringdefault.StaticString("medium"), Description: "Baseline policy: low, medium, or high. Defaults to medium. Use an explicit baseline; the API value default does not round-trip.", Validators: []validator.String{stringvalidator.OneOf("low", "medium", "high")}},
 		"rules":   schema.MapAttribute{Required: true, ElementType: types.StringType, Description: "Complete map of custom alert type to action: defer, error, warn, monitor, or ignore. An empty map resets all overrides. Omitting a previously managed rule removes its override.", Validators: []validator.Map{mapvalidator.KeysAre(stringvalidator.OneOf(socket.SecurityRuleNames()...)), mapvalidator.ValueStringsAre(stringvalidator.OneOf("defer", "error", "warn", "monitor", "ignore"))}},
 	}}
 }

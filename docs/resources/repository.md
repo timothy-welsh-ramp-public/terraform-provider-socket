@@ -13,7 +13,6 @@ Manages a repository in Socket. Destroy removes it from Socket; scans may recrea
 ```terraform
 resource "socket_repository" "service" {
   organization   = "example-org"
-  slug           = "payments-api"
   name           = "Payments API"
   description    = "Payments service"
   homepage       = "https://github.com/example-org/payments-api"
@@ -30,7 +29,6 @@ resource "socket_repository" "service" {
 
 - `name` (string) — Repository display name.
 - `organization` (string) — Socket organization slug. Changing this creates a new resource.
-- `slug` (string) — Immutable Socket repository slug, independent of its display name.
 
 ### Optional
 
@@ -44,6 +42,7 @@ resource "socket_repository" "service" {
 ### Read-only
 
 - `id` (string) — Resource identifier.
+- `slug` (string) — Current Socket repository slug, derived from the name. Socket changes this value when the repository is renamed.
 
 ## Import
 

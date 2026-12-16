@@ -17,7 +17,7 @@ Supported actions: `defer`, `error`, `warn`, `monitor`, `ignore`. Alert types co
 ```terraform
 resource "socket_security_policy" "organization" {
   organization = "example-org"
-  default      = "default"
+  default      = "medium"
 
   # This is the COMPLETE set of custom rules. Omitted overrides are removed.
   rules = {
@@ -36,7 +36,7 @@ resource "socket_security_policy" "organization" {
 
 ### Optional
 
-- `default` (string) — Baseline policy: default, low, medium, or high.
+- `default` (string) — Baseline policy: low, medium, or high. Defaults to medium. Use an explicit baseline; the API value default does not round-trip.
 
 ### Read-only
 

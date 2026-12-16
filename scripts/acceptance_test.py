@@ -59,7 +59,7 @@ class LicenseReadTests(unittest.TestCase):
         request.assert_called_once_with("GET", "/settings/license-policy/view", missing_ok=True)
 
     def test_unconfigured_policy_stops_preflight_before_writes_or_terraform(self):
-        security = {"securityPolicyDefault": "default", "securityPolicyRules": {}}
+        security = {"securityPolicyDefault": "medium", "securityPolicyRules": {}}
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(self.api, "request", side_effect=[security, None]) as request, patch.object(acc, "Terraform") as terraform:
                 with self.assertRaisesRegex(acc.AcceptanceError, "Save an explicit license policy"):
@@ -129,6 +129,27 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(acc.AcceptanceError):
             acc.validate_license({"allow": ["MIT"]})
         self.assertEqual(self.api.calls, [])
+
+    def test_cleanup_finds_renamed_repository_without_terraform_state(self):
+        prefix = "tfacc-0123456789ab"
+        slug = prefix + "-updated"
+        repos = {slug: {"id": "test-repo", "name": slug}}
+
+        def request(method, path, payload=None, missing_ok=False):
+            key = path.removeprefix("/repos/")
+            if method == "DELETE":
+                return repos.pop(key, None)
+            return repos.get(key)
+
+        with patch.object(self.api, "request", side_effect=request):
+            self.assertEqual(acc.cleanup_resources(self.api, prefix), [])
+        self.assertEqual(repos, {})
+
+    def test_cleanup_refuses_unexpected_repository_name(self):
+        with patch.object(self.api, "request", return_value={"name": "unrelated-repository"}) as request:
+            errors = acc.cleanup_resources(self.api, "tfacc-0123456789ab")
+        self.assertTrue(errors)
+        self.assertTrue(all(call.args[0] == "GET" for call in request.call_args_list))
 
     def test_license_restoration_attempted_if_security_fails(self):
         self.api.fail_security_reset = True

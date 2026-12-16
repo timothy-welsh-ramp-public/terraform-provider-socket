@@ -10,7 +10,7 @@ Authoritatively manages the configured license policy. Unlisted licenses are den
 
 Manage this organization policy from one resource in one Terraform state. Import existing settings and review the complete desired policy before applying. Read [policy ownership and convergence](../../README.md#policy-ownership-and-convergence) before use.
 
-All lists default to empty sets. An omitted list clears that category on apply. The deny category is determined by Socket and is not writable. Destroy preserves the live policy. The adapter uses the deprecated raw GET because the replacement `/view` endpoint is documented as a saturated policy view. Live round-trip validation remains a release prerequisite.
+All lists default to empty sets. An omitted list clears that category on apply. The deny category is determined by Socket and is not writable. Destroy preserves the live policy. The adapter reads `/settings/license-policy/view` and explicitly writes with `merge_update=false`. Computed `deny` entries are omitted from writes.
 
 ## Example
 

@@ -41,7 +41,7 @@ provider "socket" {}
 
 resource "socket_security_policy" "organization" {
   organization = "example-org"
-  default      = "default"
+  default      = "medium"
   rules = {
     criticalCVE    = "error"
     installScripts = "warn"
@@ -57,7 +57,6 @@ resource "socket_license_policy" "organization" {
 
 resource "socket_repository" "service" {
   organization = "example-org"
-  slug         = "payments-api"
   name         = "Payments API"
 }
 
@@ -78,6 +77,11 @@ of each type in one Terraform state**. Import an existing policy before changing
 it, and review the complete configuration. Creation also takes ownership of the
 whole policy. Unlisted security overrides are removed; unspecified license lists
 are sent as empty arrays. An empty license policy denies unlisted licenses.
+
+Security baselines use `low`, `medium`, or `high`, with `medium` as the provider
+default. The API accepts the string `default` but returned `medium` during live
+testing, producing a persistent Terraform diff. The provider rejects `default`
+before resetting rules; update older configurations to use an explicit baseline.
 
 Socket merges security rule writes. A successful security create/update therefore:
 
@@ -107,9 +111,13 @@ remove the resource if needed. Removing a repository or label resource does call
 the corresponding Socket DELETE endpoint. Future scans can recreate repositories.
 Label membership is authoritative and can affect policy scope.
 
+Repository `slug` is computed from the name and changes when Socket renames the
+repository. Read it from `socket_repository.example.slug`; omit `slug` from older
+resource configurations. The repository UUID remains stable across renames.
+
 The policy adapter reads license lists through `/settings/license-policy/view`,
 omits its computed `deny` category, and writes with `merge_update=false` to replace
-the whole policy. Live class/PURL round-trips remain to be verified. Policy API
+the whole policy. Live acceptance verified class/PURL round-trips. Policy API
 details and the distinction between v0 policies and newer alert-policy APIs are
 isolated behind [`socket.PolicyService`](internal/socket/client.go). There is no automatic API
 generation detection or fallback. Organizations migrated to an incompatible API
@@ -239,7 +247,13 @@ Recovery verifies the recorded organization/API before writing, removes that
 run's uniquely named test resources, and attempts both policy restorations. This
 can overwrite policy changes made since the snapshot, which is why a disposable
 organization and one writer are required. A passed mock rehearsal does not count
-as a live acceptance result; live compatibility remains unverified until the live suite passes.
+as a live acceptance result.
+
+The live suite passed on December 16, 2026 in a disposable Socket organization,
+including class/PURL round-trips, baseline changes, repository renames, drift
+repair, imports, deletion, and verified restoration of both original policies.
+This validates the API generation exercised by that organization; rerun acceptance
+when changing the adapter or targeting a different policy API generation.
 
 For development with a Socket organization, create a local CLI config at the
 repository root (ignored by Git):
@@ -296,7 +310,6 @@ The implementation follows Socket's published contracts, retrieved December 16,
 - [Create repository](https://docs.socket.dev/reference/createorgrepo)
 - [Create repository label](https://docs.socket.dev/reference/createorgrepolabel)
 
-Before a first release, validate all operations in a disposable Socket organization,
-including license-list round-trips (classes, PURLs, options, and monitor), reset
-semantics, and behavior for the organization's policy API generation. Then choose
-a project license and configure signed release artifacts for Registry publication.
+Before a first release, rerun live acceptance against the target API generation,
+choose a project license, and configure signed release artifacts for Registry
+publication.

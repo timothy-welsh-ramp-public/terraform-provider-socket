@@ -121,7 +121,7 @@ func (p *LegacyPolicies) ReadSecurity(ctx context.Context, org string) (Security
 	if err != nil {
 		return policy, err
 	}
-	if policy.Rules == nil || !slices.Contains([]string{"default", "low", "medium", "high"}, policy.Default) {
+	if policy.Rules == nil || !slices.Contains([]string{"low", "medium", "high"}, policy.Default) {
 		return policy, fmt.Errorf("unrecognized v0 security policy response; check the organization's policy API generation")
 	}
 	for name, rule := range policy.Rules {
@@ -135,8 +135,8 @@ func (p *LegacyPolicies) ReplaceSecurity(ctx context.Context, org string, policy
 	p.client.policyMu.Lock()
 	defer p.client.policyMu.Unlock()
 	// Validate before the destructive reset; typos must not erase existing rules.
-	if !slices.Contains([]string{"default", "low", "medium", "high"}, policy.Default) {
-		return fmt.Errorf("invalid security policy default %q", policy.Default)
+	if !slices.Contains([]string{"low", "medium", "high"}, policy.Default) {
+		return fmt.Errorf("invalid security policy default %q; use low, medium, or high (the API value default does not round-trip)", policy.Default)
 	}
 	for name, rule := range policy.Rules {
 		if !slices.Contains(SecurityRuleNames(), name) {

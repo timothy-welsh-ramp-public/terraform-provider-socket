@@ -61,7 +61,7 @@ def main():
         if name == "socket_security_policy":
             doc += ["Supported actions: `defer`, `error`, `warn`, `monitor`, `ignore`. Alert types come from the [v0 alert catalog](../../internal/socket/security_rules.go). Reset and apply are separate requests. If apply fails after reset, inspect the next plan and apply again. `rules = {}` removes all custom overrides. Destroy preserves the live policy.", ""]
         if name == "socket_license_policy":
-            doc += ["All lists default to empty sets. An omitted list clears that category on apply. The deny category is determined by Socket and is not writable. Destroy preserves the live policy. The adapter uses the deprecated raw GET because the replacement `/view` endpoint is documented as a saturated policy view. Live round-trip validation remains a release prerequisite.", ""]
+            doc += ["All lists default to empty sets. An omitted list clears that category on apply. The deny category is determined by Socket and is not writable. Destroy preserves the live policy. The adapter reads `/settings/license-policy/view` and explicitly writes with `merge_update=false`. Computed `deny` entries are omitted from writes.", ""]
         if name == "socket_repository_label":
             doc += ["The membership set defaults to empty; omitted IDs are disassociated on apply. Importing a label reads its existing membership, so include every desired repository ID before applying. Changes may affect policy scope. Label-scoped policy settings are not managed by this resource.", ""]
         doc += ["## Example", "", "```terraform", (ROOT / f"examples/resources/{name}/resource.tf").read_text().rstrip(), "```", ""]

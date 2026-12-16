@@ -11,7 +11,7 @@ provider "socket" {}
 
 resource "socket_security_policy" "organization" {
   organization = "example-org"
-  default      = "default"
+  default      = "medium"
 
   # This is the COMPLETE set of custom rules. Omitted overrides are removed.
   rules = {
@@ -30,7 +30,6 @@ resource "socket_license_policy" "organization" {
 
 resource "socket_repository" "service" {
   organization   = "example-org"
-  slug           = "payments-api"
   name           = "Payments API"
   description    = "Payments service"
   homepage       = "https://github.com/example-org/payments-api"

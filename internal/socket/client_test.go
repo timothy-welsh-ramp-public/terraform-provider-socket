@@ -71,7 +71,7 @@ func TestSecurityReplacementRemovesOmittedRules(t *testing.T) {
 	if requests != 2 || !reflect.DeepEqual(got, desired) {
 		t.Fatalf("replacement did not converge: requests=%d got=%+v", requests, got)
 	}
-	if err := policies.ReplaceSecurity(context.Background(), "ramp", SecurityPolicy{Default: "default"}); err != nil {
+	if err := policies.ReplaceSecurity(context.Background(), "ramp", SecurityPolicy{Default: "medium"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(rules) != 0 {
@@ -84,8 +84,9 @@ func TestSecurityValidationPrecedesReset(t *testing.T) {
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) { requests++; fmt.Fprint(w, `{}`) })
 	for _, policy := range []SecurityPolicy{
 		{Default: "invalid"},
-		{Default: "default", Rules: map[string]SecurityRule{"typo": {Action: "error"}}},
-		{Default: "default", Rules: map[string]SecurityRule{"criticalCVE": {Action: "invalid"}}},
+		{Default: "default"},
+		{Default: "medium", Rules: map[string]SecurityRule{"typo": {Action: "error"}}},
+		{Default: "medium", Rules: map[string]SecurityRule{"criticalCVE": {Action: "invalid"}}},
 	} {
 		if err := NewLegacyPolicies(client).ReplaceSecurity(context.Background(), "ramp", policy); err == nil {
 			t.Fatal("invalid policy accepted")
@@ -108,7 +109,7 @@ func TestSecurityPartialFailureAndNoRetry(t *testing.T) {
 				}
 				fmt.Fprint(w, `{}`)
 			})
-			err := NewLegacyPolicies(client).ReplaceSecurity(context.Background(), "ramp", SecurityPolicy{Default: "default"})
+			err := NewLegacyPolicies(client).ReplaceSecurity(context.Background(), "ramp", SecurityPolicy{Default: "medium"})
 			if err == nil || requests != failAt {
 				t.Fatalf("err=%v requests=%d", err, requests)
 			}
@@ -188,10 +189,14 @@ func TestRepositoryUpdateOmitsImmutableFields(t *testing.T) {
 				t.Errorf("immutable %s sent", key)
 			}
 		}
-		fmt.Fprint(w, `{"id":"repo-id","slug":"repo-1","name":"Renamed"}`)
+		fmt.Fprint(w, `{"id":"repo-id","slug":"renamed","name":"Renamed"}`)
 	})
-	if _, err := client.SaveRepository(context.Background(), "ramp", "repo-1", Repository{ID: "repo-id", Slug: "repo-1", Name: "Renamed"}); err != nil {
+	got, err := client.SaveRepository(context.Background(), "ramp", "repo-1", Repository{ID: "repo-id", Slug: "repo-1", Name: "Renamed"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if got.Slug != "renamed" || got.ID != "repo-id" {
+		t.Fatalf("rename must preserve ID and return the new slug: %+v", got)
 	}
 }
 
@@ -236,7 +241,7 @@ func TestNewClientRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestUnrecognizedPolicyResponsesFailClosed(t *testing.T) {
-	for _, body := range []string{`{}`, `null`, `{"allow":["MIT"]}`, `{"license_policy_org_id":"default","license_policy":{"MIT":{"allowed":true}}}`, `{"rules":[]}`, `{"securityPolicyDefault":"default","securityPolicyRules":{"criticalCVE":{"action":"unknown"}}}`} {
+	for _, body := range []string{`{}`, `null`, `{"allow":["MIT"]}`, `{"license_policy_org_id":"default","license_policy":{"MIT":{"allowed":true}}}`, `{"rules":[]}`, `{"securityPolicyDefault":"medium","securityPolicyRules":{"criticalCVE":{"action":"unknown"}}}`, `{"securityPolicyDefault":"default","securityPolicyRules":{}}`} {
 		t.Run(body, func(t *testing.T) {
 			client := testClient(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) })
 			policies := NewLegacyPolicies(client)

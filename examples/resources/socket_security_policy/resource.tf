@@ -1,6 +1,6 @@
 resource "socket_security_policy" "organization" {
   organization = "example-org"
-  default      = "default"
+  default      = "medium"
 
   # This is the COMPLETE set of custom rules. Omitted overrides are removed.
   rules = {
