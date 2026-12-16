@@ -93,12 +93,22 @@ class Handler(BaseHTTPRequestHandler):
                     state.security["securityPolicyRules"].update(body.get("policyRules", {}))
             self.send_json(200, state.security)
             return
+        if path == "/settings/license-policy/view" and method == "GET":
+            if state.license is None:
+                self.send_json(404, {"error": {"message": "No license policy found for organization"}})
+            else:
+                self.send_json(200, {**state.license, "deny": ["computed-denied-license"]})
+            return
         if path == "/settings/license-policy":
             if method == "POST":
                 assert set(body) == {"allow", "warn", "monitor", "options"}
                 assert all(isinstance(v, list) for v in body.values())
-                state.license.update(body)
-            self.send_json(200, state.license)
+                assert parse_qs(parsed.query).get("merge_update") == ["false"]
+                state.license = copy.deepcopy(body)
+                self.send_json(200, state.license)
+            else:
+                # The legacy GET is an expanded catalog, not writable lists.
+                self.send_json(200, {"license_policy_org_id": "default", "license_policy": {"MIT": {"allowed": True}}})
             return
         if path == "/repos" and method == "POST":
             assert set(body) <= {"slug", "name", "description", "homepage", "visibility", "archived", "default_branch", "workspace"}

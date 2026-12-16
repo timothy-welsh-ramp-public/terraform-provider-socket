@@ -48,6 +48,33 @@ class MemoryAPI:
         return {}
 
 
+class LicenseReadTests(unittest.TestCase):
+    def setUp(self):
+        self.api = acc.SocketAPI("unit-test-token", "test-org")
+
+    def test_view_omits_computed_deny_from_restorable_snapshot(self):
+        policy = {"allow": ["permissive", "pkg:npm/example@1.0.0"], "warn": [], "monitor": [], "options": ["toplevelOnly"]}
+        with patch.object(self.api, "request", return_value={**policy, "deny": ["computed"]}) as request:
+            self.assertEqual(self.api.license(), policy)
+        request.assert_called_once_with("GET", "/settings/license-policy/view", missing_ok=True)
+
+    def test_unconfigured_policy_stops_preflight_before_writes_or_terraform(self):
+        security = {"securityPolicyDefault": "default", "securityPolicyRules": {}}
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(self.api, "request", side_effect=[security, None]) as request, patch.object(acc, "Terraform") as terraform:
+                with self.assertRaisesRegex(acc.AcceptanceError, "Save an explicit license policy"):
+                    acc.run_acceptance(self.api, Path(directory))
+                self.assertEqual([call.args[0] for call in request.call_args_list], ["GET", "GET"])
+                terraform.assert_not_called()
+                self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_legacy_catalog_and_null_lists_cannot_be_snapshotted(self):
+        for response in ({"license_policy_org_id": "default", "license_policy": {"MIT": {"allowed": True}}}, {"allow": [], "warn": [], "monitor": None, "options": []}):
+            with self.subTest(response=response), patch.object(self.api, "request", return_value=response):
+                with self.assertRaisesRegex(acc.AcceptanceError, "Cannot safely round-trip"):
+                    self.api.license()
+
+
 class CredentialTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

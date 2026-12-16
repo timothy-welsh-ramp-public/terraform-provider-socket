@@ -122,14 +122,17 @@ func TestSecurityPartialFailureAndNoRetry(t *testing.T) {
 	}
 }
 
-func TestLicenseReplacementSendsEmptyListsAndRawRead(t *testing.T) {
+func TestLicenseReplacementDisablesMergeAndReadsView(t *testing.T) {
 	client := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/v0/orgs/ramp/settings/license-policy" {
-			t.Errorf("expected raw policy path, got %s", r.URL.Path)
-		}
 		if r.Method == "GET" {
-			fmt.Fprint(w, `{"allow":["permissive"],"warn":[],"monitor":[],"options":[]}`)
+			if r.URL.Path != "/v0/orgs/ramp/settings/license-policy/view" {
+				t.Errorf("expected policy view, got %s", r.URL.Path)
+			}
+			fmt.Fprint(w, `{"allow":["permissive","pkg:npm/example@1.0.0"],"warn":[],"monitor":[],"options":[],"deny":["computed"]}`)
 			return
+		}
+		if r.URL.Path != "/v0/orgs/ramp/settings/license-policy" || r.URL.Query().Get("merge_update") != "false" {
+			t.Errorf("expected explicit replacement write, got %s", r.URL)
 		}
 		var body map[string]any
 		json.NewDecoder(r.Body).Decode(&body)
@@ -151,7 +154,7 @@ func TestLicenseReplacementSendsEmptyListsAndRawRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got.Allow, []string{"permissive"}) {
+	if !reflect.DeepEqual(got.Allow, []string{"permissive", "pkg:npm/example@1.0.0"}) {
 		t.Fatal("license class was not preserved")
 	}
 }
@@ -233,7 +236,7 @@ func TestNewClientRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestUnrecognizedPolicyResponsesFailClosed(t *testing.T) {
-	for _, body := range []string{`{}`, `null`, `{"rules":[]}`, `{"securityPolicyDefault":"default","securityPolicyRules":{"criticalCVE":{"action":"unknown"}}}`} {
+	for _, body := range []string{`{}`, `null`, `{"allow":["MIT"]}`, `{"license_policy_org_id":"default","license_policy":{"MIT":{"allowed":true}}}`, `{"rules":[]}`, `{"securityPolicyDefault":"default","securityPolicyRules":{"criticalCVE":{"action":"unknown"}}}`} {
 		t.Run(body, func(t *testing.T) {
 			client := testClient(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, body) })
 			policies := NewLegacyPolicies(client)

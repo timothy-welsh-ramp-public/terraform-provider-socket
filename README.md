@@ -107,12 +107,11 @@ remove the resource if needed. Removing a repository or label resource does call
 the corresponding Socket DELETE endpoint. Future scans can recreate repositories.
 Label membership is authoritative and can affect policy scope.
 
-The policy adapter reads the deprecated **raw** license GET endpoint intentionally:
-its newer `/view` replacement is documented as a saturated policy view with a
-computed deny category. We have not verified whether it preserves configured
-classes and PURLs, so it is not used for state refresh. This dependency and the distinction
-between v0 policies and newer alert-policy APIs are isolated behind
-[`socket.PolicyService`](internal/socket/client.go). There is no automatic API
+The policy adapter reads license lists through `/settings/license-policy/view`,
+omits its computed `deny` category, and writes with `merge_update=false` to replace
+the whole policy. Live class/PURL round-trips remain to be verified. Policy API
+details and the distinction between v0 policies and newer alert-policy APIs are
+isolated behind [`socket.PolicyService`](internal/socket/client.go). There is no automatic API
 generation detection or fallback. Organizations migrated to an incompatible API
 need a new adapter; an authorization or migration error must not trigger a fallback
 write. Unrecognized policy response shapes fail refresh rather than being treated
@@ -185,9 +184,18 @@ It does not require a Registry installation or `terraform init`, and never puts
 the token in generated Terraform configuration or command arguments.
 
 Before its first test write, the runner reads both policies, validates that their
-raw values can be restored, and saves private snapshots. If the policy generation
-is incompatible, or the raw license lists are missing/null, it stops before
-mutation rather than guessing defaults. Once preflight succeeds, it:
+values can be restored, and saves private snapshots. License reads use
+`GET /settings/license-policy/view`; the deprecated GET without `/view` returns
+an expanded catalog, not the configurable lists. License writes explicitly set
+`merge_update=false` and omit the view's computed `deny` list.
+
+The disposable organization must already have an explicit license policy saved
+in Socket. A new organization can return HTTP 404 from `/view` while the deprecated
+GET returns a default catalog. The suite stops before any test writes in this case:
+the API has no documented delete/reset operation to restore an unconfigured policy.
+Save a license policy in the disposable organization, then rerun the command.
+Incompatible policy generations or missing/null license lists also stop preflight.
+Once preflight succeeds, it:
 
 1. Creates all four resources with unique `tfacc-` repository and label names.
 2. Checks each resource independently through real Socket GETs and verifies an
@@ -231,8 +239,7 @@ Recovery verifies the recorded organization/API before writing, removes that
 run's uniquely named test resources, and attempts both policy restorations. This
 can overwrite policy changes made since the snapshot, which is why a disposable
 organization and one writer are required. A passed mock rehearsal does not count
-as a live acceptance result; the first live run remains pending until credentials
-are provided.
+as a live acceptance result; live compatibility remains unverified until the live suite passes.
 
 For development with a Socket organization, create a local CLI config at the
 repository root (ignored by Git):
@@ -283,13 +290,13 @@ The implementation follows Socket's published contracts, retrieved December 16,
 - [v0 OpenAPI specification](https://api.socket.dev/v0/openapi.json)
 - [Read security policy](https://docs.socket.dev/reference/getorgsecuritypolicy)
 - [Write security policy](https://docs.socket.dev/reference/updateorgsecuritypolicy)
-- [Raw license policy (deprecated)](https://docs.socket.dev/reference/getorglicensepolicy)
-- [Expanded license policy view](https://docs.socket.dev/reference/viewlicensepolicy)
+- [Legacy license catalog (deprecated)](https://docs.socket.dev/reference/getorglicensepolicy)
+- [License policy view](https://docs.socket.dev/reference/viewlicensepolicy)
 - [Write license policy](https://docs.socket.dev/reference/updateorglicensepolicy)
 - [Create repository](https://docs.socket.dev/reference/createorgrepo)
 - [Create repository label](https://docs.socket.dev/reference/createorgrepolabel)
 
 Before a first release, validate all operations in a disposable Socket organization,
-including raw license round-trips (classes, PURLs, options, and monitor), reset
+including license-list round-trips (classes, PURLs, options, and monitor), reset
 semantics, and behavior for the organization's policy API generation. Then choose
 a project license and configure signed release artifacts for Registry publication.

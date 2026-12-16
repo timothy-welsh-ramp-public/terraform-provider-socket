@@ -169,15 +169,14 @@ type LicensePolicy struct {
 
 func (p *LegacyPolicies) ReadLicense(ctx context.Context, org string) (LicensePolicy, error) {
 	var policy LicensePolicy
-	// The replacement /view response is documented as a saturated policy view.
-	// Terraform needs the raw configured lists, so retain this deprecated raw GET
-	// until a live round-trip confirms a replacement preserves configured entries.
-	err := p.client.do(ctx, "GET", orgPath(org)+"/settings/license-policy", nil, &policy)
+	// The deprecated GET returns an expanded license catalog, not these lists.
+	// The view also includes computed deny entries, which are intentionally ignored.
+	err := p.client.do(ctx, "GET", orgPath(org)+"/settings/license-policy/view", nil, &policy)
 	if err != nil {
 		return policy, err
 	}
-	if policy.Allow == nil && policy.Warn == nil && policy.Monitor == nil && policy.Options == nil {
-		return policy, fmt.Errorf("unrecognized or inherited v0 license policy response; verify the raw policy shape before importing")
+	if policy.Allow == nil || policy.Warn == nil || policy.Monitor == nil || policy.Options == nil {
+		return policy, fmt.Errorf("unrecognized v0 license policy view; expected allow, warn, monitor, and options arrays")
 	}
 	return policy, nil
 }
@@ -196,7 +195,7 @@ func (p *LegacyPolicies) ReplaceLicense(ctx context.Context, org string, policy 
 	if policy.Options == nil {
 		policy.Options = []string{}
 	}
-	return p.client.do(ctx, "POST", orgPath(org)+"/settings/license-policy", policy, nil)
+	return p.client.do(ctx, "POST", orgPath(org)+"/settings/license-policy?merge_update=false", policy, nil)
 }
 
 type Repository struct {

@@ -34,7 +34,7 @@ func (*licensePolicyResource) Schema(_ context.Context, _ resource.SchemaRequest
 	} {
 		attrs[k] = schema.SetAttribute{Optional: true, Computed: true, ElementType: types.StringType, Default: setdefault.StaticValue(stringSet(nil)), Description: description + " Defaults to an empty set and replaces the complete list."}
 	}
-	resp.Schema = schema.Schema{Description: "Authoritatively manages the configured license policy. Unlisted licenses are denied by Socket. Reads the raw policy to preserve classes and PURLs. Destroy leaves the live policy in place.", Attributes: attrs}
+	resp.Schema = schema.Schema{Description: "Authoritatively manages the configured license policy. Unlisted licenses are denied by Socket. Reads the license-policy view and writes with merge_update=false. Destroy leaves the live policy in place.", Attributes: attrs}
 }
 func (r *licensePolicyResource) apply(ctx context.Context, m *licensePolicyModel) error {
 	p := socket.LicensePolicy{}

@@ -1,12 +1,12 @@
 ---
 page_title: "socket_license_policy Resource - Socket"
 subcategory: "License policy"
-description: "Authoritatively manages the configured license policy. Unlisted licenses are denied by Socket. Reads the raw policy to preserve classes and PURLs. Destroy leaves the live policy in place."
+description: "Authoritatively manages the configured license policy. Unlisted licenses are denied by Socket. Reads the license-policy view and writes with merge_update=false. Destroy leaves the live policy in place."
 ---
 
 # socket_license_policy (Resource)
 
-Authoritatively manages the configured license policy. Unlisted licenses are denied by Socket. Reads the raw policy to preserve classes and PURLs. Destroy leaves the live policy in place.
+Authoritatively manages the configured license policy. Unlisted licenses are denied by Socket. Reads the license-policy view and writes with merge_update=false. Destroy leaves the live policy in place.
 
 Manage this organization policy from one resource in one Terraform state. Import existing settings and review the complete desired policy before applying. Read [policy ownership and convergence](../../README.md#policy-ownership-and-convergence) before use.
 

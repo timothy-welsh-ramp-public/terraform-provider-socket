@@ -121,9 +121,11 @@ class SocketAPI:
         return result
 
     def license(self):
-        result = self.request("GET", "/settings/license-policy")
+        result = self.request("GET", "/settings/license-policy/view", missing_ok=True)
+        require(result is not None, "License-policy view returned HTTP 404. The organization may have no configured license policy (or may use an unsupported API generation). Save an explicit license policy in the disposable organization before rerunning acceptance. This suite cannot restore an unconfigured/inherited policy because the API has no documented delete/reset operation.")
         validate_license(result)
-        return result
+        # The view also contains computed deny entries; never POST those back.
+        return {key: result[key] for key in LICENSE_KEYS}
 
     def labels(self):
         page, visited, labels = 1, set(), []
@@ -148,7 +150,7 @@ def validate_security(policy):
 
 
 def validate_license(policy):
-    require(isinstance(policy, dict) and all(isinstance(policy.get(k), list) and all(isinstance(v, str) for v in policy[k]) for k in LICENSE_KEYS), "Cannot safely round-trip this raw license policy: allow, warn, monitor, and options must be string arrays.")
+    require(isinstance(policy, dict) and all(isinstance(policy.get(k), list) and all(isinstance(v, str) for v in policy[k]) for k in LICENSE_KEYS), "Cannot safely round-trip this license-policy view: allow, warn, monitor, and options must be string arrays.")
 
 
 def canonical_license(policy):
@@ -183,7 +185,7 @@ def restore_policies(api, snapshots):
     try:
         original = snapshots["license"]
         validate_license(original)
-        api.request("POST", "/settings/license-policy", {k: original[k] for k in LICENSE_KEYS})
+        api.request("POST", "/settings/license-policy?merge_update=false", {k: original[k] for k in LICENSE_KEYS})
         require(canonical_license(api.license()) == canonical_license(original), "License policy restoration did not converge")
     except Exception as error:
         errors.append("license restoration: " + redact(error, api.token))
@@ -269,7 +271,7 @@ resource "socket_repository_label" "test" {{
 def verify(api, prefix, updated):
     desired = desired_values(updated)
     require(security_values(api.security()) == desired["security"], "Live security overrides do not match Terraform configuration")
-    require(canonical_license(api.license()) == canonical_license(desired["license"]), "Live raw license lists do not match configuration (class/PURL round-trip failed)")
+    require(canonical_license(api.license()) == canonical_license(desired["license"]), "Live license-policy lists do not match configuration (class/PURL round-trip failed)")
     repo = api.request("GET", "/repos/" + prefix)
     require(isinstance(repo, dict) and isinstance(repo.get("id"), str) and repo["id"], "Repository has no ID")
     name = prefix + ("-updated" if updated else "")
@@ -318,7 +320,7 @@ def exercise(api, terraform, directory, prefix):
     api.request("POST", "/settings/security-policy?custom_rules_only=true", {"policyRules": {"criticalCVE": {"action": "ignore"}}})
     drifted = desired_values(True)["license"]
     drifted["allow"].append("BSD-3-Clause")
-    api.request("POST", "/settings/license-policy", drifted)
+    api.request("POST", "/settings/license-policy?merge_update=false", drifted)
     api.request("POST", "/repos/" + prefix, {"description": "acceptance drift"})
     api.request("POST", "/repos/labels/" + quote(label_id, safe="") + "/associate", {"repository_id": repo_id})
     terraform.run("plan", "-detailed-exitcode", "-no-color", expected=2)
