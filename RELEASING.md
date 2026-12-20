@@ -33,7 +33,14 @@ Install Go (the version required by `go.mod`), Python 3.11+, Terraform, GnuPG
    and sign in as `timothy-welsh-ramp-public`. The upload script verifies the actual
    authenticated account before uploading. It uses GitHub CLI's existing credential
    storage; no GitHub token file is needed in the repository.
-3. Generate a passphrase-protected **RSA-4096 primary signing key** in your normal
+3. The release script defaults to the project’s public signing fingerprint:
+
+   ```text
+   3CE4 55FE BDB6 9641 0A66 220D 614F A360 A50A E5FF
+   ```
+
+   You do not need to export `GPG_FINGERPRINT` for normal releases. To rotate the
+   key, generate a passphrase-protected **RSA-4096 primary signing key** in your normal
    GnuPG keyring. Replace the example identity with your release-signing identity:
 
    ```sh
@@ -55,6 +62,9 @@ Install Go (the version required by `go.mod`), Python 3.11+, Terraform, GnuPG
    your GnuPG keyring, and maintain an offline backup and revocation certificate.
    Never upload the private key to GitHub or the Registry. If you rotate keys,
    register the replacement public key before publishing releases signed with it.
+   Update `DEFAULT_SIGNING_KEY` in `scripts/release.py` when adopting the replacement.
+   For a one-off override, pass `GPG_FINGERPRINT=FULL_FINGERPRINT` to any release
+   Make target, or `--signing-key FULL_FINGERPRINT` directly to the script.
 
 The release tools reject ECC/DSA keys, RSA keys below 4096 bits, expired/revoked
 keys, and keys without primary signing capability. The Registry itself accepts
@@ -104,11 +114,10 @@ After committing, select a new semantic version and create a local annotated tag
 
 ```sh
 export RELEASE_VERSION=0.1.0
-export GPG_FINGERPRINT='YOUR_FULL_PRIMARY_KEY_FINGERPRINT'
 export GPG_TTY="$(tty)"
 git tag -a "v${RELEASE_VERSION}" -m "Release v${RELEASE_VERSION}"
-make release VERSION="$RELEASE_VERSION" GPG_FINGERPRINT="$GPG_FINGERPRINT"
-make release-verify VERSION="$RELEASE_VERSION" GPG_FINGERPRINT="$GPG_FINGERPRINT"
+make release VERSION="$RELEASE_VERSION"
+make release-verify VERSION="$RELEASE_VERSION"
 ```
 
 `VERSION` accepts `0.1.0`, `v0.1.0`, or a prerelease such as `0.1.0-rc.1`.
@@ -145,7 +154,6 @@ Write release notes to `dist/notes-v0.1.0.md` (outside the asset directory), the
 git push origin main
 git push origin "v${RELEASE_VERSION}"
 make release-draft VERSION="$RELEASE_VERSION" \
-  GPG_FINGERPRINT="$GPG_FINGERPRINT" \
   NOTES_FILE="dist/notes-v${RELEASE_VERSION}.md"
 ```
 

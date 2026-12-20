@@ -44,15 +44,17 @@ docs: build
 	python3 scripts/generate_docs.py
 
 # All release operations run locally. Build/sign, verify, and upload are separate.
+# Pass optional overrides to the script, which owns the default public fingerprint.
+export GPG_FINGERPRINT
 .PHONY: release-snapshot release release-verify release-draft
 release-snapshot:
 	python3 scripts/release.py build --snapshot --version "$(VERSION)"
 
 release:
-	python3 scripts/release.py build --version "$(VERSION)" --signing-key "$(GPG_FINGERPRINT)"
+	python3 scripts/release.py build --version "$(VERSION)"
 
 release-verify:
-	python3 scripts/release.py verify --version "$(VERSION)" --signing-key "$(GPG_FINGERPRINT)"
+	python3 scripts/release.py verify --version "$(VERSION)"
 
 release-draft:
-	python3 scripts/release.py draft --version "$(VERSION)" --signing-key "$(GPG_FINGERPRINT)" --notes-file "$(NOTES_FILE)"
+	python3 scripts/release.py draft --version "$(VERSION)" --notes-file "$(NOTES_FILE)"

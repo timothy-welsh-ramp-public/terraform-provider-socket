@@ -19,6 +19,7 @@ ACCOUNT = "timothy-welsh-ramp-public"
 PROVIDER = "terraform-provider-socket"
 PLATFORMS = (("darwin", "amd64"), ("darwin", "arm64"), ("linux", "amd64"), ("linux", "arm64"), ("windows", "amd64"), ("windows", "arm64"))
 MIN_RSA_BITS = 4096
+DEFAULT_SIGNING_KEY = "3CE455FEBDB696410A66220D614FA360A50AE5FF"
 VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?")
 
 
@@ -174,7 +175,7 @@ def build(args):
 def load_release(args):
     version = parse_version(args.version)
     directory, receipt = locations(version, False)
-    require(receipt.is_file(), "Prepare this version first: make release VERSION=... GPG_FINGERPRINT=...")
+    require(receipt.is_file(), "Prepare this version first: make release VERSION=...")
     data = json.loads(receipt.read_text())
     require(data.get("version") == version and data.get("snapshot") is False and data.get("includes_license") is True, "Invalid release receipt; snapshots cannot be uploaded.")
     fingerprint = args.signing_key.replace(" ", "").upper()
@@ -213,7 +214,7 @@ def main():
     for command in ("build", "verify", "draft"):
         sub = subparsers.add_parser(command)
         sub.add_argument("--version", required=True)
-        sub.add_argument("--signing-key", default=os.environ.get("GPG_FINGERPRINT", ""))
+        sub.add_argument("--signing-key", default=os.environ.get("GPG_FINGERPRINT") or DEFAULT_SIGNING_KEY)
         if command == "build":
             sub.add_argument("--snapshot", action="store_true")
         if command == "draft":
