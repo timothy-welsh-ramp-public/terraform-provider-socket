@@ -21,6 +21,23 @@ class ReleaseTests(unittest.TestCase):
         for version in ("0.1.0", "v1.2.3", "1.2.3-rc.1"):
             self.assertEqual(rel.parse_version(version), version.removeprefix("v"))
 
+    def test_release_requires_matching_local_tag(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(rel, "ROOT", root):
+                rel.run(["git", "init", "--template="])
+                (root / "LICENSE").write_text("Test license fixture")
+                rel.run(["git", "add", "LICENSE"])
+                commit_command = ["git", "-c", "user.name=Release test", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "Fixture"]
+                rel.run(commit_command)
+                with self.assertRaisesRegex(rel.ReleaseError, "Missing local tag v0.1.0.*git tag -a v0.1.0"):
+                    rel.clean_commit("0.1.0")
+                rel.run(["git", "-c", "tag.gpgsign=false", "tag", "v0.1.0"])
+                self.assertEqual(rel.clean_commit("0.1.0"), rel.run(["git", "rev-parse", "HEAD"]))
+                rel.run(commit_command)
+                with self.assertRaisesRegex(rel.ReleaseError, "tag must point to HEAD"):
+                    rel.clean_commit("0.1.0")
+
     def test_small_or_non_rsa_signing_keys_are_rejected(self):
         fingerprint = "A" * 40
         for algorithm, bits in (("1", "2048"), ("1", "3072"), ("22", "4096")):

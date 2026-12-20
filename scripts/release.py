@@ -51,7 +51,11 @@ def parse_version(value):
 def clean_commit(version):
     require(not run(["git", "status", "--porcelain"]), "Commit or stash all source changes before preparing a release.")
     commit = run(["git", "rev-parse", "HEAD"])
-    require(run(["git", "rev-parse", f"refs/tags/v{version}^{{commit}}"]) == commit, "The local version tag must point to HEAD.")
+    try:
+        tagged_commit = run(["git", "rev-parse", "--verify", "--quiet", f"refs/tags/v{version}^{{commit}}"])
+    except ReleaseError:
+        raise ReleaseError(f'Missing local tag v{version}. Create it at the intended release commit: git tag -a v{version} -m "Release v{version}"') from None
+    require(tagged_commit == commit, "The local version tag must point to HEAD.")
     branches = run(["git", "for-each-ref", "--format=%(refname)", f"refs/heads/v{version}"])
     require(not branches, "A branch must not have the same name as the version tag.")
     require((ROOT / "LICENSE").is_file() and (ROOT / "LICENSE").read_text().strip(), "Choose a project license, add LICENSE, and commit it before a public release.")
