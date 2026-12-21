@@ -13,6 +13,7 @@ RESOURCES = {
     "socket_license_policy": ("License policy", "organization", "example-org"),
     "socket_repository": ("Repositories", "service", "example-org/payments-api"),
     "socket_repository_label": ("Repository labels", "production", "example-org/label-id"),
+    "socket_alert_triage": ("Alert triage", "exception", "example-org/00000000-0000-4000-8000-000000000001"),
 }
 
 
@@ -47,7 +48,7 @@ def main():
                 del env[key]
         result = subprocess.run(["terraform", "providers", "schema", "-json"], cwd=work, env=env, capture_output=True, text=True, timeout=60, check=True)
         provider = json.loads(result.stdout)["provider_schemas"][ADDRESS]
-    doc = ["---", 'page_title: "Socket Provider"', 'description: "Manage Socket organization policies, repositories, and repository labels."', "---", "", "# Socket Provider", "", provider["provider"]["block"]["description"], "", "Unofficial provider. Use a local development override until a signed release is published. See the [README](../README.md) for setup, token scopes, and policy ownership.", "", "## Example", "", "```terraform", (ROOT / "examples/provider/provider.tf").read_text().rstrip(), "```", ""]
+    doc = ["---", 'page_title: "Socket Provider"', 'description: "Manage Socket organization policies, alert triage, repositories, and repository labels."', "---", "", "# Socket Provider", "", provider["provider"]["block"]["description"], "", "Unofficial community provider. See the [README](../README.md) for installation, token scopes, feature availability, and policy ownership.", "", "## Example", "", "```terraform", (ROOT / "examples/provider/provider.tf").read_text().rstrip(), "```", ""]
     doc += fields(provider["provider"]["block"])
     doc += ["## Resources", ""]
     for name, (title, _, _) in RESOURCES.items():
@@ -65,6 +66,8 @@ def main():
             doc += ["Supported actions: `defer`, `error`, `warn`, `monitor`, `ignore`. Alert types come from the [v0 alert catalog](../../internal/socket/security_rules.go). Reset and apply are separate requests. If apply fails after reset, inspect the next plan and apply again. `rules = {}` removes all custom overrides. Destroy preserves the live policy.", ""]
         if name == "socket_license_policy":
             doc += ["All lists default to empty sets. An omitted list clears that category on apply. The deny category is determined by Socket and is not writable. Destroy preserves the live policy. The adapter reads `/settings/license-policy/view` and explicitly writes with `merge_update=false`. Computed `deny` entries are omitted from writes.", ""]
+        if name == "socket_alert_triage":
+            doc += ["This resource manages entries from the dashboard organization **Settings → Alert triage** page, separately from security-policy baselines and overrides. Read/import needs `triage:alerts-list`; writes also need `triage:alerts-update`. Import existing entries before applying. `force` defaults to false; set it explicitly to permit broad writes. Null wildcard enums are read as `*`; empty package namespaces remain empty strings.", "", "The API does not return a created UUID. Creation compares before/after listings and accepts only a unique new matching entry. If a POST has an uncertain outcome or UUID discovery is ambiguous, inspect the dashboard and import the entry before retrying. Updates address the existing UUID and send nulls for removed filters. Destroy deletes that entry. Other triage entries are preserved. See [alert triage](../../README.md#alert-triage) for availability and validation limits.", ""]
         if name == "socket_repository_label":
             doc += ["The membership set defaults to empty; omitted IDs are disassociated on apply. Importing a label reads its existing membership, so include every desired repository ID before applying. Changes may affect policy scope. Label-scoped policy settings are not managed by this resource.", ""]
         doc += ["## Example", "", "```terraform", (ROOT / f"examples/resources/{name}/resource.tf").read_text().rstrip(), "```", ""]

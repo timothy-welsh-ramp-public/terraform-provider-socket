@@ -26,6 +26,7 @@ type Client struct {
 	userAgent string
 	http      *http.Client
 	policyMu  sync.Mutex
+	triageMu  sync.Mutex
 }
 
 type APIError struct {

@@ -1,13 +1,13 @@
 ---
 page_title: "Socket Provider"
-description: "Manage Socket organization policies, repositories, and repository labels."
+description: "Manage Socket organization policies, alert triage, repositories, and repository labels."
 ---
 
 # Socket Provider
 
 Manage Socket organization policies, repositories, and repository labels.
 
-Unofficial provider. Use a local development override until a signed release is published. See the [README](../README.md) for setup, token scopes, and policy ownership.
+Unofficial community provider. See the [README](../README.md) for installation, token scopes, feature availability, and policy ownership.
 
 ## Example
 
@@ -37,6 +37,7 @@ provider "socket" {}
 - [socket_license_policy](resources/license_policy.md) — License policy
 - [socket_repository](resources/repository.md) — Repositories
 - [socket_repository_label](resources/repository_label.md) — Repository labels
+- [socket_alert_triage](resources/alert_triage.md) — Alert triage
 
 ## Data Sources
 
@@ -44,3 +45,4 @@ provider "socket" {}
 - [socket_license_policy](data-sources/license_policy.md) — License policy
 - [socket_repository](data-sources/repository.md) — Repositories
 - [socket_repository_label](data-sources/repository_label.md) — Repository labels
+- [socket_alert_triage](data-sources/alert_triage.md) — Alert triage

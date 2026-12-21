@@ -63,7 +63,7 @@ func (p *socketProvider) Configure(ctx context.Context, req provider.ConfigureRe
 	resp.DataSourceData = data
 }
 func (p *socketProvider) Resources(context.Context) []func() resource.Resource {
-	return []func() resource.Resource{func() resource.Resource { return &securityPolicyResource{} }, func() resource.Resource { return &licensePolicyResource{} }, func() resource.Resource { return &repositoryResource{} }, func() resource.Resource { return &labelResource{} }}
+	return []func() resource.Resource{func() resource.Resource { return &securityPolicyResource{} }, func() resource.Resource { return &licensePolicyResource{} }, func() resource.Resource { return &repositoryResource{} }, func() resource.Resource { return &labelResource{} }, func() resource.Resource { return &alertTriageResource{} }}
 }
 func (p *socketProvider) DataSources(context.Context) []func() datasource.DataSource {
 	return []func() datasource.DataSource{
@@ -71,5 +71,6 @@ func (p *socketProvider) DataSources(context.Context) []func() datasource.DataSo
 		func() datasource.DataSource { return &licensePolicyDataSource{} },
 		func() datasource.DataSource { return &repositoryDataSource{} },
 		func() datasource.DataSource { return &labelDataSource{} },
+		func() datasource.DataSource { return &alertTriageDataSource{} },
 	}
 }

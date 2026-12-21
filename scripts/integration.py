@@ -25,6 +25,7 @@ class State:
         self.license = {k: [] for k in ("allow", "warn", "monitor", "options")}
         self.repos = {}
         self.labels = {}
+        self.triages = {}
         self.next_id = 0
         self.events = []
         self.fail = None
@@ -80,6 +81,36 @@ class Handler(BaseHTTPRequestHandler):
         if failure_matches and not body.get("resetPolicyRules"):
             state.fail = None
             self.send_json(503, {"error": "injected failure"})
+            return
+        if path == "/triage/alerts":
+            if method == "GET":
+                page = int(parse_qs(parsed.query).get("page", ["1"])[0])
+                size = int(parse_qs(parsed.query).get("per_page", ["30"])[0])
+                entries = list(state.triages.values())
+                self.send_json(200, {"results": entries[(page - 1) * size:page * size], "nextPage": page + 1 if page * size < len(entries) else None})
+            else:
+                assert method == "POST" and set(body) == {"alertTriage"}
+                for rule in body["alertTriage"]:
+                    if not rule.get("alertKey") and rule.get("packageName") in (None, "*"):
+                        assert parse_qs(parsed.query).get("force") == ["true"], "broad triage requires force=true"
+                    identifier = rule.get("uuid")
+                    if identifier:
+                        assert identifier in state.triages, "unknown triage UUID"
+                    else:
+                        identifier = state.uid("triage")
+                    entry = {re.sub(r"(?<!^)(?=[A-Z])", "_", key).lower(): value for key, value in rule.items()}
+                    entry["uuid"] = identifier
+                    state.triages[identifier] = entry
+                self.send_json(200, {"result": "success"})
+            return
+        if path.startswith("/triage/alerts/"):
+            assert method == "DELETE"
+            identifier = path.rsplit("/", 1)[1]
+            if identifier not in state.triages:
+                self.send_json(404, {})
+            else:
+                del state.triages[identifier]
+                self.send_json(200, {"result": "success"})
             return
         if path == "/settings/security-policy":
             assert parse_qs(parsed.query).get("custom_rules_only") == ["true"]
@@ -245,7 +276,7 @@ resource "socket_repository_label" "test" {{
 
             config()
             schema = json.loads(tf("providers", "schema", "-json"))
-            assert len(schema["provider_schemas"][ADDRESS]["resource_schemas"]) == 4
+            assert len(schema["provider_schemas"][ADDRESS]["resource_schemas"]) == 5
             tf("validate", "-no-color")
             with state.lock:
                 state.fail = ("POST", "*/associate")
@@ -342,6 +373,9 @@ resource "socket_repository_label" "test" {{
             assert (state.security, state.license) == policies
             assert not any(method == "POST" and path.startswith("/settings/") for method, path, _ in state.events[event_count:])
             print("PASS: destroy removes repos/labels and preserves organization policies")
+
+            from triage_integration import exercise_triage
+            exercise_triage(work, tf, state, server.server_port)
 
         # Exercise the live runner's exact lifecycle against the simulator too.
         # The acceptance CLI itself has no endpoint override and uses real Socket.

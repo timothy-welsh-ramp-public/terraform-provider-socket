@@ -1,14 +1,13 @@
 # Terraform Provider for Socket
 
 An unofficial Terraform provider for Socket organization security policies, license
-policies, repositories, and repository labels. Built with the Terraform Plugin
+policies, alert triage, repositories, and repository labels. Built with the Terraform Plugin
 Framework and Socket's v0 REST API.
 
-This is an initial implementation, tested against a local API simulator. It has
-**not been validated against a live Socket organization**, released, or published
-to the Terraform Registry. The source address below is the intended address for
-this repository; use the development installation instructions until a release
-exists.
+Version `0.1.0` is published in the Terraform Registry. Alert-triage resources
+and data sources are new in this source revision and require the next release
+or a local development override. Their writes have been tested against the local
+API simulator; live validation has used read-only inventory and import plans.
 
 ## Resources
 
@@ -18,6 +17,7 @@ exists.
 | `socket_license_policy` | Complete allow, warn, monitor, and options lists | `organization` |
 | `socket_repository` | Socket repository metadata | `organization/repository-slug` |
 | `socket_repository_label` | Label name and complete repository membership | `organization/label-id` |
+| `socket_alert_triage` | One alert-triage rule and its filters, action, and note | `organization/uuid` |
 
 Matching read-only data sources let you reference existing Socket objects without
 importing them or managing their lifecycle:
@@ -28,6 +28,7 @@ importing them or managing their lifecycle:
 | `socket_license_policy` | `organization` | Allow, warn, monitor, and options sets |
 | `socket_repository` | `organization`, `slug` | UUID, name, and repository metadata |
 | `socket_repository_label` | `organization`, `label_id` | Label name and repository UUID membership |
+| `socket_alert_triage` | `organization`, `id` | Package/alert filters, action, and note |
 
 ```hcl
 data "socket_repository" "existing" {
@@ -44,11 +45,39 @@ Data sources issue GET requests only, including during apply and destroy. Missin
 objects or incompatible policies fail the lookup; they are never created or
 changed. License lookups require a configured policy. Read-only tokens need the
 corresponding `security-policy:read`, `license-policy:read`, `repo:list`, or
-`repo-label:list` scope. See [data-source examples](examples/data-sources) and
+`repo-label:list` scope. Triage lookups need `triage:alerts-list`. See [data-source examples](examples/data-sources) and
 [reference documentation](docs/index.md#data-sources).
 
 Label-scoped policies, newer alert policy resources, scans, and source control
 integrations are outside this scope.
+
+## Alert triage
+
+The dashboard **Settings → Alert triage** page is separate from the security-policy
+baseline and its custom overrides. Use `socket_alert_triage` for its per-package,
+per-alert rules. Each resource owns one UUID; it does not replace the organization's
+whole triage list. Import the existing rule before managing it. Multiple rules may
+have the same package or alert filters; UUIDs remain their identities.
+
+All documented selectors are supported, including fix and paid-patch availability,
+CISA KEV status, reachability, CVE/GHSA identifiers, and CVSS comparisons. Nullable
+wildcard enums normalize to `*`. Explicitly empty package namespaces are preserved.
+Removing an optional selector sends null on update. Broad writes require explicit
+`force = true`; this local control is not stored by Socket and imports default it
+to false. Destroy deletes just the managed entry.
+
+The POST API returns no created UUID. The provider compares paginated listings
+before and after creation, serializes creates within a provider instance, and
+accepts only a unique new matching UUID. It does not retry writes. If a write's
+outcome is uncertain, or discovery fails or finds concurrent identical entries,
+inspect the dashboard and import the created entry before retrying. Avoid concurrent
+creation of identical entries from other clients.
+
+`make integration mock` exercises triage creation, update, deletion, import,
+pagination, drift, nullable filters, and data-source reads locally. The current
+live acceptance runner covers the original four resource types; it does not
+exercise triage writes. Use a disposable organization for any future live triage
+write validation.
 
 ## Example
 
@@ -319,6 +348,7 @@ Use only the scopes needed for the resources you manage:
 | License policy | `license-policy:read`, `license-policy:update` |
 | Repositories | `repo:list`, `repo:create`, `repo:update`, `repo:delete` |
 | Repository labels | `repo-label:list`, `repo-label:create`, `repo-label:update`, `repo-label:delete` |
+| Alert triage | `triage:alerts-list`, `triage:alerts-update` |
 
 The provider authenticates with a bearer token. `api_token` can also be set in the
 provider block and is marked sensitive. `base_url` defaults to
@@ -357,3 +387,5 @@ has been published automatically.
 
 [MIT](LICENSE). Copyright (c) 2026 Timothy Welsh. Release ZIPs include the license
 text.
+
+Alert-triage API reference: [list](https://docs.socket.dev/reference/getorgtriage), [create/update](https://docs.socket.dev/reference/postorgalerttriage), [delete](https://docs.socket.dev/reference/deleteorgalerttriage).
