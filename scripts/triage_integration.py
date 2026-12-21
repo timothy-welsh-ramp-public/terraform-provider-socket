@@ -44,6 +44,12 @@ def exercise_triage(work, tf, state, port):
     assert state.triages[scoped_id]["package_namespace"] == ""
     print("PASS: triage creation discovers UUID across pages; broad writes require explicit force")
 
+    config(force=False)
+    event_count = len(state.events)
+    tf("apply", "-auto-approve", "-no-color")
+    assert all(method == "GET" for method, _, _ in state.events[event_count:])
+    print("PASS: changing only the local force control issues no triage writes")
+
     config(updated=True, lookup=scoped_id)
     tf("apply", "-auto-approve", "-no-color")
     event_count = len(state.events)
