@@ -19,7 +19,7 @@ func TestProviderSchema(t *testing.T) {
 			t.Fatal(d.Summary, d.Detail)
 		}
 	}
-	for _, name := range []string{"socket_security_policy", "socket_license_policy", "socket_repository", "socket_repository_label"} {
+	for _, name := range []string{"socket_security_policy", "socket_license_policy", "socket_repository", "socket_repository_label", "socket_alert_triage"} {
 		if response.DataSourceSchemas[name] == nil {
 			t.Errorf("missing data source %s", name)
 		}
@@ -27,10 +27,10 @@ func TestProviderSchema(t *testing.T) {
 			t.Errorf("missing resource %s", name)
 		}
 	}
-	if len(response.DataSourceSchemas) != 4 {
+	if len(response.DataSourceSchemas) != 5 {
 		t.Fatalf("unexpected data sources %v", response.DataSourceSchemas)
 	}
-	if len(response.ResourceSchemas) != 4 {
+	if len(response.ResourceSchemas) != 5 {
 		t.Fatalf("unexpected resources %v", response.ResourceSchemas)
 	}
 }
