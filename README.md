@@ -373,8 +373,9 @@ The implementation follows Socket's published contracts, retrieved December 16,
 
 ## Publish to the Terraform Registry
 
-Follow [RELEASING.md](RELEASING.md) for the local-only community release process.
-`make release-snapshot VERSION=0.1.0` rehearses all six platform packages without
+Follow [RELEASING.md](RELEASING.md#release-an-update) for the copyable local release
+steps: check, tag, build and sign, upload a draft, publish, and verify a Registry install.
+`make release-snapshot VERSION=0.2.1` rehearses all six platform packages without
 signing or publishing. The signed path uses `make release`, `make release-verify`,
 and `make release-draft`, followed by manual review and publication in GitHub.
 Release signing requires an RSA primary signing key of at least 4096 bits.

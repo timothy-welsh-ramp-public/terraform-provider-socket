@@ -1,206 +1,120 @@
-# Publish a community provider from your laptop
+# Releasing the Socket provider
 
-This repository publishes as `timothy-welsh-ramp-public/socket` in the public
-Terraform Registry. Community publication does not require HashiCorp's partner
-program or the "Official" badge. All builds, signing, and uploads run locally;
-there are no GitHub Actions workflows.
+Releases are built, signed, and uploaded locally using `scripts/release.py` and
+its Make targets. The provider publishes as `timothy-welsh-ramp-public/socket`
+from `timothy-welsh-ramp-public/terraform-provider-socket`. There is no release CI.
 
-The local tools prepare macOS, Linux, and Windows builds for `amd64` and `arm64`,
-using `CGO_ENABLED=0`. They embed the release version in the provider, package the
-protocol-6 Registry manifest, generate SHA-256 checksums, and sign those checksums
-with an RSA key of **at least 4096 bits**. GnuPG pins the exact primary signing key;
-a different signing subkey is not selected implicitly.
+## Release an update
 
-RSA sizes here are in bits: 4096 bits is a 512-byte modulus. This implements a
-minimum stronger than 3076 **bits**, not a literal 3076-byte modulus.
+Run these commands from the repository root in the same terminal. Choose a new,
+unused semantic version without the `v` prefix; `0.2.1` below is an example.
+Merge the intended code and documentation changes to `main` before starting.
 
-## One-time setup
+### 1. Prepare and check
 
-Install Go (the version required by `go.mod`), Python 3.11+, Terraform, GnuPG
-(`gpg` and `gpgconf`), and GitHub CLI (`gh`). GoReleaser is not required.
-
-1. This project uses the [MIT License](LICENSE). Signed release preparation
-   requires a committed, nonempty `LICENSE` file and includes it in each platform
-   ZIP.
-2. Authenticate GitHub CLI as the repository owner:
-
-   ```sh
-   gh auth switch --hostname github.com --user timothy-welsh-ramp-public
-   gh auth status --active
-   ```
-
-   If the account is not connected yet, use `gh auth login --hostname github.com`
-   and sign in as `timothy-welsh-ramp-public`. The upload script verifies the actual
-   authenticated account before uploading. It uses GitHub CLI's existing credential
-   storage; no GitHub token file is needed in the repository.
-3. The release script defaults to the project’s public signing fingerprint:
-
-   ```text
-   3CE4 55FE BDB6 9641 0A66 220D 614F A360 A50A E5FF
-   ```
-
-   You do not need to export `GPG_FINGERPRINT` for normal releases. To rotate the
-   key, generate a passphrase-protected **RSA-4096 primary signing key** in your normal
-   GnuPG keyring. Replace the example identity with your release-signing identity:
-
-   ```sh
-   export GPG_TTY="$(tty)"
-   gpg --quick-generate-key 'Your Name (Socket provider releases) <you@example.com>' rsa4096 sign 2y
-   gpg --list-secret-keys --keyid-format=long
-   ```
-
-   Copy the full primary-key fingerprint, not the short key ID:
-
-   ```sh
-   export GPG_FINGERPRINT='YOUR_FULL_PRIMARY_KEY_FINGERPRINT'
-   gpg --armor --export "$GPG_FINGERPRINT"
-   ```
-
-   Sign in to the Terraform Registry with `timothy-welsh-ramp-public`. Under
-   **User Settings → Signing Keys**, add this ASCII-armored **public** key for the
-   `timothy-welsh-ramp-public` namespace. Keep the private key and its passphrase in
-   your GnuPG keyring, and maintain an offline backup and revocation certificate.
-   Never upload the private key to GitHub or the Registry. If you rotate keys,
-   register the replacement public key before publishing releases signed with it.
-   Update `DEFAULT_SIGNING_KEY` in `scripts/release.py` when adopting the replacement.
-   For a one-off override, pass `GPG_FINGERPRINT=FULL_FINGERPRINT` to any release
-   Make target, or `--signing-key FULL_FINGERPRINT` directly to the script.
-
-The release tools reject ECC/DSA keys, RSA keys below 4096 bits, expired/revoked
-keys, and keys without primary signing capability. The Registry itself accepts
-RSA/DSA; this project's RSA-4096 policy is intentionally stricter.
-
-`dist/`, `.release/`, `.gnupg/`, and common key-export extensions (`*.key`,
-`*.gpg`, `*.asc`) are ignored. Private key material should remain outside this
-checkout, even when a filename happens to be ignored. No Socket token is used by
-release preparation or upload.
-
-## Rehearse packaging without a signing key
+You need Go (see `go.mod`), Python 3.11+, Terraform, GnuPG, Git, GitHub CLI, and
+the project's private signing key in your local GnuPG keyring.
 
 ```sh
-make release-snapshot VERSION=0.1.0
-```
+git switch main
+git pull --ff-only
+export RELEASE_VERSION=0.2.1
+export GPG_TTY="$(tty)"
+gh auth switch --hostname github.com --user timothy-welsh-ramp-public
+gh api --hostname github.com user --jq .login
 
-This builds and verifies all six ZIP layouts, checksums, and the manifest under
-`dist/snapshots/0.1.0-snapshot.COMMIT/`. A prerelease input instead gets a
-`.snapshot.COMMIT` suffix. This command permits a dirty working tree and does not
-require a license or signing key. The result is clearly unsigned, has a separate
-local receipt, and cannot be uploaded by `make release-draft`.
-
-Move an unpublished local output directory and its adjacent JSON receipt aside
-before repeating the same snapshot. Normal version outputs are never overwritten.
-
-## Prepare each version
-
-Run the checks, review generated documentation, and commit the intended release
-contents, including `LICENSE`:
-
-```sh
+make docs
 make check
 make integration mock
-make integration acceptance
-make docs
 git diff --check
+git status --short
 ```
 
-The live acceptance command uses the ignored `.env.acceptance` and a disposable
-organization; see the [README](README.md#live-acceptance-tests). Release commands
-do not run destructive acceptance tests implicitly. If `gpg` is installed, the
-local Python tests generate an isolated temporary RSA-4096 fixture key, verify
-signatures and tamper rejection, then remove that test keyring. They do not change
-your personal keyring.
+Review and commit any generated documentation changes before continuing. The
+signed release commands require a clean checkout, and the version tag must point
+to `HEAD`. Keep that checkout at the tagged commit through draft upload.
 
-After committing, select a new semantic version and create a local annotated tag:
+Live acceptance is a separate, optional check: `make integration acceptance`.
+It requires a disposable organization and can temporarily replace its policies;
+see [live acceptance testing](README.md#live-acceptance-tests). Do not use a
+production organization. No Socket token is needed for the release commands.
+
+### 2. Tag, build, sign, and verify
+
+Create the local tag **before** running `make release`:
 
 ```sh
-export RELEASE_VERSION=0.1.0
-export GPG_TTY="$(tty)"
+test -z "$(git status --porcelain)"
 git tag -a "v${RELEASE_VERSION}" -m "Release v${RELEASE_VERSION}"
 make release VERSION="$RELEASE_VERSION"
 make release-verify VERSION="$RELEASE_VERSION"
 ```
 
-`VERSION` accepts `0.1.0`, `v0.1.0`, or a prerelease such as `0.1.0-rc.1`.
-Do not create a branch with the same name as a version tag. Preparation requires a
-clean working tree and a tag pointing to `HEAD`. GnuPG prompts for your passphrase
-through its normal pinentry; the passphrase is never passed on the command line.
-
-For `0.1.0`, `dist/0.1.0/` contains exactly these nine upload assets:
+The script uses the project's signing fingerprint automatically:
 
 ```text
-terraform-provider-socket_0.1.0_darwin_amd64.zip
-terraform-provider-socket_0.1.0_darwin_arm64.zip
-terraform-provider-socket_0.1.0_linux_amd64.zip
-terraform-provider-socket_0.1.0_linux_arm64.zip
-terraform-provider-socket_0.1.0_windows_amd64.zip
-terraform-provider-socket_0.1.0_windows_arm64.zip
-terraform-provider-socket_0.1.0_manifest.json
-terraform-provider-socket_0.1.0_SHA256SUMS
-terraform-provider-socket_0.1.0_SHA256SUMS.sig
+3CE4 55FE BDB6 9641 0A66 220D 614F A360 A50A E5FF
 ```
 
-Each ZIP contains `LICENSE` and `terraform-provider-socket_v0.1.0` (with `.exe`
-on Windows). The checksum file includes **all six ZIPs and the manifest**. Its
-signature is binary, not ASCII-armored. `dist/0.1.0.json` is a local build receipt
-recording the source commit and signing fingerprint; it is not uploaded.
-Verification checks the complete asset list, archive layouts and executable bits,
-protocol manifest, checksums, RSA strength, and the exact signing fingerprint.
+GnuPG may prompt for the key's passphrase. The script builds six ZIPs (macOS,
+Linux, and Windows, each for amd64 and arm64), a protocol-6 manifest, a checksum
+file, and its binary GPG signature. These nine assets go in
+`dist/$RELEASE_VERSION/`. The adjacent `dist/$RELEASE_VERSION.json` is a local
+receipt and is not uploaded. Each ZIP includes the provider binary and MIT license.
 
-## Upload a draft, review, then publish
+### 3. Write notes and upload a draft
 
-Write release notes to `dist/notes-v0.1.0.md` (outside the asset directory), then:
+Keep release notes outside the version's asset directory:
+
+```sh
+cat > "dist/notes-v${RELEASE_VERSION}.md" <<'NOTES'
+Describe the changes in this version, including any upgrade instructions.
+NOTES
+```
+
+Edit that file to replace the placeholder, then push the release commit and tag
+and upload the draft:
 
 ```sh
 git push origin main
-git push origin "v${RELEASE_VERSION}"
+git push origin "refs/tags/v${RELEASE_VERSION}"
 make release-draft VERSION="$RELEASE_VERSION" \
   NOTES_FILE="dist/notes-v${RELEASE_VERSION}.md"
-```
-
-The upload command revalidates signatures and checksums, checks the GitHub account,
-requires a public repository, and checks that the remote tag points to the exact
-prepared source commit. It creates a **draft** GitHub release and uploads only the
-nine validated assets. It does not finalize the release or register the provider.
-Prerelease versions are marked as GitHub prereleases.
-
-Open the draft to review the assets and notes:
-
-```sh
 gh release view "v${RELEASE_VERSION}" \
   --repo timothy-welsh-ramp-public/terraform-provider-socket --web
 ```
 
-When ready, click **Publish release** in GitHub, or run this explicit final step:
+The upload script rechecks the artifacts, authenticated GitHub account, and remote
+tag's source commit. It creates a draft; it does not publish it. Versions with a
+prerelease suffix, such as `0.3.0-rc.1`, are marked as prereleases.
+
+### 4. Publish
+
+Review the draft's notes and all nine assets, then click **Publish release** in
+GitHub, or run:
 
 ```sh
 gh release edit "v${RELEASE_VERSION}" \
   --repo timothy-welsh-ramp-public/terraform-provider-socket --draft=false
 ```
 
-For the **first** release, sign into the Terraform Registry as the same GitHub
-account and choose **Publish → Provider**, then select
-`timothy-welsh-ramp-public/terraform-provider-socket`. Complete that registration
-and wait for the version and documentation to be ingested. Publishing creates a
-GitHub release webhook; later finalized releases are ingested automatically. If
-an existing provider does not ingest a new version, use its Registry settings to
-inspect errors and resync the webhook.
+The registered provider's GitHub release webhook notifies the Terraform Registry.
+Allow time for ingestion, then verify the version can actually be installed.
 
-Never replace assets or move a tag for a version that has already been published.
-Terraform relies on stable checksums. Fix mistakes in a new version.
+### 5. Verify a Registry install
 
-## Check a Registry installation
-
-Once the Registry shows the version, test installation outside the development
-override. No Socket token or API writes are needed for `terraform init`:
+Use a fresh directory and a direct-install CLI configuration to avoid local
+provider overrides, stale caches, or a filesystem mirror. This downloads the
+published provider without using Socket credentials or changing organization settings.
 
 ```sh
 release_smoke_dir="$(mktemp -d)"
-cat > "$release_smoke_dir/main.tf" <<'TF'
+cat > "$release_smoke_dir/main.tf" <<TF
 terraform {
   required_providers {
     socket = {
       source  = "timothy-welsh-ramp-public/socket"
-      version = "= 0.1.0"
+      version = "= ${RELEASE_VERSION}"
     }
   }
 }
@@ -208,16 +122,64 @@ TF
 printf 'provider_installation { direct {} }\n' > "$release_smoke_dir/terraform.rc"
 TF_CLI_CONFIG_FILE="$release_smoke_dir/terraform.rc" \
   terraform -chdir="$release_smoke_dir" init -backend=false
+TF_CLI_CONFIG_FILE="$release_smoke_dir/terraform.rc" \
+  terraform -chdir="$release_smoke_dir" providers schema -json > /dev/null
 ```
 
-Use the version you actually released. Confirm Terraform downloads the provider
-from the Registry and reports a signature from your registered key. Keep the
-resulting lock file for inspection. The local build receipt alone does not prove
-Registry publication; only a successful Registry installation does.
+Confirm installation reports the expected version and signing key
+`614FA360A50AE5FF`. A successful local build or draft upload alone does not
+establish Registry availability. Consumers using a filesystem provider mirror
+also need that version added to their mirror and deployed to their workers.
 
-## HashiCorp references
+## Troubleshooting
 
-- [Publishing providers and manual release asset requirements](https://developer.hashicorp.com/terraform/registry/providers/publishing)
-- [Provider classifications](https://developer.hashicorp.com/terraform/registry/providers)
-- [Registry documentation layout](https://developer.hashicorp.com/terraform/registry/providers/docs)
-- [Official provider scaffolding release configuration](https://github.com/hashicorp/terraform-provider-scaffolding-framework/blob/main/.goreleaser.yml)
+- **Missing local tag:** create `v$RELEASE_VERSION` at the intended release commit
+  before building. Both the build and draft upload require that tag at `HEAD`.
+- **Dirty checkout:** review and commit or stash source changes before building.
+- **GnuPG cannot prompt:** run `export GPG_TTY="$(tty)"` in your interactive
+  terminal and retry. Keep the signing key in your normal GnuPG keyring.
+- **Release output already exists:** builds refuse to overwrite output. For an
+  unpublished attempt, move both `dist/$RELEASE_VERSION/` and its adjacent JSON
+  receipt aside before rebuilding. Never replace published assets or move a
+  published tag; fix mistakes in a new version.
+- **Wrong GitHub account:** switch `gh` to `timothy-welsh-ramp-public` and confirm
+  with `gh api --hostname github.com user --jq .login`. Environment overrides such
+  as `GH_TOKEN` or `GITHUB_TOKEN` may take precedence over stored credentials.
+- **Registry does not see the release:** confirm it is published rather than a
+  draft, inspect the provider's Registry settings and GitHub release-webhook
+  deliveries, and resync the webhook if needed. Repeat the direct-install check.
+
+## Rehearse packaging
+
+```sh
+make release-snapshot VERSION=0.2.1
+```
+
+This builds unsigned packages under `dist/snapshots/`, permits a dirty checkout,
+and requires no signing key. Snapshots cannot be uploaded with `release-draft`.
+
+## First-time setup and signing-key rotation
+
+The existing provider and signing key are already registered. These steps are
+needed only for a new publisher or a replacement signing key.
+
+1. Authenticate GitHub CLI as `timothy-welsh-ramp-public` with `gh auth login`.
+2. Keep a passphrase-protected RSA primary signing key of at least 4096 bits in
+   your local GnuPG keyring, with a secure offline backup and revocation certificate.
+   The script pins the primary key and requires its signing capability.
+3. Export only the public key with `gpg --armor --export FULL_FINGERPRINT`, and
+   add it under Terraform Registry **User Settings → Signing Keys** for the
+   publisher namespace before publishing with it.
+4. When rotating keys, update `DEFAULT_SIGNING_KEY` in `scripts/release.py` and
+   this guide. A one-off override is available via
+   `GPG_FINGERPRINT=FULL_FINGERPRINT make release VERSION=...`; use the same
+   override for verification and draft upload.
+5. For a new provider, publish its first GitHub release, then use Terraform
+   Registry **Publish → Provider** to register the public repository. Subsequent
+   published releases use the release webhook.
+
+Keep private keys outside this checkout. `dist/`, `.release/`, `.gnupg/`, and
+common key-export extensions are ignored; ignored files still need careful handling.
+GoReleaser and GitHub Actions secrets are not required by this process.
+
+Reference: [HashiCorp provider publishing requirements](https://developer.hashicorp.com/terraform/registry/providers/publishing).
